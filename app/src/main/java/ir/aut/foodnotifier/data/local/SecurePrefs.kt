@@ -1,0 +1,207 @@
+package ir.aut.foodnotifier.data.local
+
+import android.content.Context
+import android.content.SharedPreferences
+import androidx.security.crypto.EncryptedSharedPreferences
+import androidx.security.crypto.MasterKey
+import ir.aut.foodnotifier.data.model.AppThemeMode
+import ir.aut.foodnotifier.data.model.AppThemePalette
+import ir.aut.foodnotifier.data.model.Gender
+
+class SecurePrefs(context: Context) {
+
+    private val appContext = context.applicationContext
+
+    private val prefs: SharedPreferences by lazy {
+        val masterKey = MasterKey.Builder(appContext)
+            .setKeyScheme(MasterKey.KeyScheme.AES256_GCM)
+            .build()
+        EncryptedSharedPreferences.create(
+            appContext,
+            "aut_food_secure_prefs",
+            masterKey,
+            EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
+            EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM
+        )
+    }
+
+    var username: String
+        get() = prefs.getString(KEY_USERNAME, "") ?: ""
+        set(value) = prefs.edit().putString(KEY_USERNAME, value.trim()).apply()
+
+    var password: String
+        get() = prefs.getString(KEY_PASSWORD, "") ?: ""
+        set(value) = prefs.edit().putString(KEY_PASSWORD, value).apply()
+
+    var gender: Gender?
+        get() {
+            val raw = prefs.getString(KEY_GENDER, null) ?: return null
+            return runCatching { Gender.valueOf(raw) }.getOrNull()
+        }
+        set(value) {
+            if (value == null) prefs.edit().remove(KEY_GENDER).apply()
+            else prefs.edit().putString(KEY_GENDER, value.name).apply()
+        }
+
+    var userFullName: String
+        get() = prefs.getString(KEY_FULL_NAME, "") ?: ""
+        set(value) = prefs.edit().putString(KEY_FULL_NAME, value).apply()
+
+    var userCredit: String
+        get() = prefs.getString(KEY_CREDIT, "") ?: ""
+        set(value) = prefs.edit().putString(KEY_CREDIT, value).apply()
+
+    /**
+     * Optional subset of cafeteria IDs disabled by the user in Settings.
+     * By default all cafeterias matching the chosen gender are active.
+     */
+    var excludedCafeteriaIds: Set<Int>
+        get() = prefs.getStringSet(KEY_EXCLUDED_CAFETERIAS, emptySet())
+            ?.mapNotNull { it.toIntOrNull() }
+            ?.toSet() ?: emptySet()
+        set(value) {
+            prefs.edit()
+                .putStringSet(KEY_EXCLUDED_CAFETERIAS, value.map { it.toString() }.toSet())
+                .apply()
+        }
+
+    var dailyNotificationEnabled: Boolean
+        get() = prefs.getBoolean(KEY_DAILY_NOTIF_ENABLED, true)
+        set(value) = prefs.edit().putBoolean(KEY_DAILY_NOTIF_ENABLED, value).apply()
+
+    var dailyNotifyWhenEmpty: Boolean
+        get() = prefs.getBoolean(KEY_DAILY_NOTIFY_EMPTY, false)
+        set(value) = prefs.edit().putBoolean(KEY_DAILY_NOTIFY_EMPTY, value).apply()
+
+    var dailyNotificationHour: Int
+        get() = prefs.getInt(KEY_DAILY_HOUR, 8)
+        set(value) = prefs.edit().putInt(KEY_DAILY_HOUR, value.coerceIn(0, 23)).apply()
+
+    var dailyNotificationMinute: Int
+        get() = prefs.getInt(KEY_DAILY_MINUTE, 0)
+        set(value) = prefs.edit().putInt(KEY_DAILY_MINUTE, value.coerceIn(0, 59)).apply()
+
+    var wednesdayWatcherEnabled: Boolean
+        get() = prefs.getBoolean(KEY_WED_ENABLED, true)
+        set(value) = prefs.edit().putBoolean(KEY_WED_ENABLED, value).apply()
+
+    var themeMode: AppThemeMode
+        get() {
+            val raw = prefs.getString(KEY_THEME_MODE, AppThemeMode.SYSTEM.name)
+            return runCatching { AppThemeMode.valueOf(raw ?: AppThemeMode.SYSTEM.name) }
+                .getOrDefault(AppThemeMode.SYSTEM)
+        }
+        set(value) = prefs.edit().putString(KEY_THEME_MODE, value.name).apply()
+
+    var themePalette: AppThemePalette
+        get() {
+            val raw = prefs.getString(KEY_THEME_PALETTE, AppThemePalette.EMERALD.name)
+            return runCatching { AppThemePalette.valueOf(raw ?: AppThemePalette.EMERALD.name) }
+                .getOrDefault(AppThemePalette.EMERALD)
+        }
+        set(value) = prefs.edit().putString(KEY_THEME_PALETTE, value.name).apply()
+
+    var coursesSyncEnabled: Boolean
+        get() = prefs.getBoolean(KEY_COURSES_ENABLED, true)
+        set(value) = prefs.edit().putBoolean(KEY_COURSES_ENABLED, value).apply()
+
+    var lastCoursesSyncEpochMillis: Long
+        get() = prefs.getLong(KEY_LAST_COURSES_SYNC, 0L)
+        set(value) = prefs.edit().putLong(KEY_LAST_COURSES_SYNC, value).apply()
+
+    var lastCoursesStatusText: String
+        get() = prefs.getString(KEY_LAST_COURSES_STATUS, "") ?: ""
+        set(value) = prefs.edit().putString(KEY_LAST_COURSES_STATUS, value).apply()
+
+    var lastSyncEpochMillis: Long
+        get() = prefs.getLong(KEY_LAST_SYNC, 0L)
+        set(value) = prefs.edit().putLong(KEY_LAST_SYNC, value).apply()
+
+    var lastWednesdayCheckEpochMillis: Long
+        get() = prefs.getLong(KEY_LAST_WED_CHECK, 0L)
+        set(value) = prefs.edit().putLong(KEY_LAST_WED_CHECK, value).apply()
+
+    var lastWednesdayStatusText: String
+        get() = prefs.getString(KEY_LAST_WED_STATUS, "") ?: ""
+        set(value) = prefs.edit().putString(KEY_LAST_WED_STATUS, value).apply()
+
+    fun hasCredentials(): Boolean =
+        username.isNotBlank() && password.isNotBlank() && gender != null
+
+    /**
+     * Tracks which (weekStartJalali, cafeteriaId) pairs have already triggered a notification.
+     */
+    fun getNotifiedCafeteriasForWeek(weekStartJalali: String): Set<Int> {
+        val raw = prefs.getStringSet(KEY_WED_NOTIFIED_SET, emptySet()) ?: emptySet()
+        val prefix = "$weekStartJalali|"
+        return raw.filter { it.startsWith(prefix) }
+            .mapNotNull { it.removePrefix(prefix).toIntOrNull() }
+            .toSet()
+    }
+
+    fun markCafeteriaNotifiedForWeek(weekStartJalali: String, cafeteriaId: Int) {
+        val existing = prefs.getStringSet(KEY_WED_NOTIFIED_SET, emptySet())?.toMutableSet()
+            ?: mutableSetOf()
+        // Keep only recent entries so set stays bounded
+        if (existing.size > 200) {
+            existing.removeAll { !it.startsWith("$weekStartJalali|") }
+        }
+        existing.add("$weekStartJalali|$cafeteriaId")
+        prefs.edit().putStringSet(KEY_WED_NOTIFIED_SET, existing).apply()
+    }
+
+    fun isWeekCompleted(weekStartJalali: String): Boolean =
+        prefs.getString(KEY_COMPLETED_WEEK, "") == weekStartJalali
+
+    fun markWeekCompleted(weekStartJalali: String) {
+        prefs.edit().putString(KEY_COMPLETED_WEEK, weekStartJalali).apply()
+    }
+
+    fun getNotifiedDeadlinesForDay(dayJalali: String): Set<String> {
+        val raw = prefs.getStringSet(KEY_DEADLINE_NOTIFIED_SET, emptySet()) ?: emptySet()
+        val prefix = "$dayJalali|"
+        return raw.filter { it.startsWith(prefix) }
+            .map { it.removePrefix(prefix) }
+            .toSet()
+    }
+
+    fun markDeadlinesNotifiedForDay(dayJalali: String, deadlineKeys: Collection<String>) {
+        if (deadlineKeys.isEmpty()) return
+        val existing = prefs.getStringSet(KEY_DEADLINE_NOTIFIED_SET, emptySet())
+            ?.filter { it.startsWith("$dayJalali|") }
+            ?.toMutableSet() ?: mutableSetOf()
+        for (key in deadlineKeys) {
+            existing.add("$dayJalali|$key")
+        }
+        prefs.edit().putStringSet(KEY_DEADLINE_NOTIFIED_SET, existing).apply()
+    }
+
+    fun clearAllUserData() {
+        prefs.edit().clear().apply()
+    }
+
+    companion object {
+        private const val KEY_USERNAME = "username"
+        private const val KEY_PASSWORD = "password"
+        private const val KEY_GENDER = "gender"
+        private const val KEY_FULL_NAME = "full_name"
+        private const val KEY_CREDIT = "credit"
+        private const val KEY_EXCLUDED_CAFETERIAS = "excluded_cafeterias"
+        private const val KEY_DAILY_NOTIF_ENABLED = "daily_notif_enabled"
+        private const val KEY_DAILY_NOTIFY_EMPTY = "daily_notify_empty"
+        private const val KEY_DAILY_HOUR = "daily_hour"
+        private const val KEY_DAILY_MINUTE = "daily_minute"
+        private const val KEY_WED_ENABLED = "wed_enabled"
+        private const val KEY_THEME_MODE = "theme_mode"
+        private const val KEY_THEME_PALETTE = "theme_palette"
+        private const val KEY_COURSES_ENABLED = "courses_sync_enabled"
+        private const val KEY_LAST_COURSES_SYNC = "last_courses_sync"
+        private const val KEY_LAST_COURSES_STATUS = "last_courses_status"
+        private const val KEY_LAST_SYNC = "last_sync"
+        private const val KEY_LAST_WED_CHECK = "last_wed_check"
+        private const val KEY_LAST_WED_STATUS = "last_wed_status"
+        private const val KEY_WED_NOTIFIED_SET = "wed_notified_set"
+        private const val KEY_DEADLINE_NOTIFIED_SET = "deadline_notified_set"
+        private const val KEY_COMPLETED_WEEK = "completed_week"
+    }
+}

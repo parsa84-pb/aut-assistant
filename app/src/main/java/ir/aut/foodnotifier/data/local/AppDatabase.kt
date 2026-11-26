@@ -1,0 +1,299 @@
+package ir.aut.foodnotifier.data.local
+
+import android.content.Context
+import androidx.room.Dao
+import androidx.room.Database
+import androidx.room.Entity
+import androidx.room.Insert
+import androidx.room.OnConflictStrategy
+import androidx.room.PrimaryKey
+import androidx.room.Query
+import androidx.room.Room
+import androidx.room.RoomDatabase
+import androidx.room.Transaction
+import ir.aut.foodnotifier.data.model.Cafeteria
+import ir.aut.foodnotifier.data.model.CourseDeadline
+import ir.aut.foodnotifier.data.model.DeadlineSource
+import ir.aut.foodnotifier.data.model.FoodItem
+import ir.aut.foodnotifier.data.model.ManualEvent
+import kotlinx.coroutines.flow.Flow
+
+@Entity(tableName = "cafeterias")
+data class CafeteriaEntity(
+    @PrimaryKey val id: Int,
+    val name: String,
+    val personGroupId: Int,
+    val hasNextWeekMenu: Boolean = false,
+    val nextWeekStartJalali: String = "",
+    val lastError: String? = null,
+    val updatedAtMillis: Long = System.currentTimeMillis()
+) {
+    fun toDomain(): Cafeteria = Cafeteria(id = id, name = name, personGroupId = personGroupId)
+}
+
+@Entity(tableName = "food_items")
+data class FoodItemEntity(
+    @PrimaryKey val uniqueKey: String,
+    val jalaliDate: String,
+    val dayOfWeekFa: String,
+    val gregorianDate: String,
+    val mealName: String,
+    val categoryName: String,
+    val cafeteriaId: Int,
+    val cafeteriaName: String,
+    val foodId: Int,
+    val foodProgramId: Int,
+    val reserveRecordId: Long,
+    val name: String,
+    val priceRial: Long,
+    val priceFormatted: String,
+    val subsidizedPriceRial: Long?,
+    val freePriceRial: Long?,
+    val isReserved: Boolean,
+    val isEnabled: Boolean,
+    val reservedCount: Int
+) {
+    fun toDomain(): FoodItem = FoodItem(
+        uniqueKey = uniqueKey,
+        jalaliDate = jalaliDate,
+        dayOfWeekFa = dayOfWeekFa,
+        gregorianDate = gregorianDate,
+        mealName = mealName,
+        categoryName = categoryName,
+        cafeteriaId = cafeteriaId,
+        cafeteriaName = cafeteriaName,
+        foodId = foodId,
+        foodProgramId = foodProgramId,
+        reserveRecordId = reserveRecordId,
+        name = name,
+        priceRial = priceRial,
+        priceFormatted = priceFormatted,
+        subsidizedPriceRial = subsidizedPriceRial,
+        freePriceRial = freePriceRial,
+        isReserved = isReserved,
+        isEnabled = isEnabled,
+        reservedCount = reservedCount
+    )
+
+    companion object {
+        fun fromDomain(item: FoodItem): FoodItemEntity = FoodItemEntity(
+            uniqueKey = item.uniqueKey,
+            jalaliDate = item.jalaliDate,
+            dayOfWeekFa = item.dayOfWeekFa,
+            gregorianDate = item.gregorianDate,
+            mealName = item.mealName,
+            categoryName = item.categoryName,
+            cafeteriaId = item.cafeteriaId,
+            cafeteriaName = item.cafeteriaName,
+            foodId = item.foodId,
+            foodProgramId = item.foodProgramId,
+            reserveRecordId = item.reserveRecordId,
+            name = item.name,
+            priceRial = item.priceRial,
+            priceFormatted = item.priceFormatted,
+            subsidizedPriceRial = item.subsidizedPriceRial,
+            freePriceRial = item.freePriceRial,
+            isReserved = item.isReserved,
+            isEnabled = item.isEnabled,
+            reservedCount = item.reservedCount
+        )
+    }
+}
+
+@Dao
+interface FoodDao {
+    @Query("SELECT * FROM cafeterias ORDER BY name ASC")
+    fun observeCafeterias(): Flow<List<CafeteriaEntity>>
+
+    @Query("SELECT * FROM cafeterias ORDER BY name ASC")
+    suspend fun getCafeterias(): List<CafeteriaEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertCafeterias(items: List<CafeteriaEntity>)
+
+    @Query("DELETE FROM cafeterias")
+    suspend fun clearCafeterias()
+
+    @Query("SELECT * FROM food_items ORDER BY jalaliDate ASC, cafeteriaName ASC, mealName ASC, name ASC")
+    fun observeAllFoods(): Flow<List<FoodItemEntity>>
+
+    @Query("SELECT * FROM food_items WHERE jalaliDate = :jalaliDate ORDER BY cafeteriaName ASC, mealName ASC, name ASC")
+    suspend fun getFoodsForDate(jalaliDate: String): List<FoodItemEntity>
+
+    @Query("SELECT * FROM food_items WHERE jalaliDate = :jalaliDate AND isReserved = 1 ORDER BY mealName ASC, cafeteriaName ASC")
+    suspend fun getReservedFoodsForDate(jalaliDate: String): List<FoodItemEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertFoods(items: List<FoodItemEntity>)
+
+    @Query("DELETE FROM food_items WHERE jalaliDate IN (:dates)")
+    suspend fun deleteFoodsForDates(dates: List<String>)
+
+    @Query("DELETE FROM food_items")
+    suspend fun clearAllFoods()
+
+    @Transaction
+    suspend fun replaceDatesFoods(dates: List<String>, items: List<FoodItemEntity>) {
+        if (dates.isNotEmpty()) {
+            deleteFoodsForDates(dates)
+        }
+        if (items.isNotEmpty()) {
+            upsertFoods(items)
+        }
+    }
+}
+
+@Entity(tableName = "course_deadlines")
+data class CourseDeadlineEntity(
+    @PrimaryKey val uniqueKey: String,
+    val courseId: Int,
+    val courseName: String,
+    val title: String,
+    val jalaliDate: String,
+    val timeText: String,
+    val snippet: String,
+    val source: String,
+    val isSubmitted: Boolean?,
+    val url: String
+) {
+    fun toDomain(): CourseDeadline = CourseDeadline(
+        uniqueKey = uniqueKey,
+        courseId = courseId,
+        courseName = courseName,
+        title = title,
+        jalaliDate = jalaliDate,
+        timeText = timeText,
+        snippet = snippet,
+        source = runCatching { DeadlineSource.valueOf(source) }.getOrDefault(DeadlineSource.CALENDAR),
+        isSubmitted = isSubmitted,
+        url = url
+    )
+
+    companion object {
+        fun fromDomain(d: CourseDeadline): CourseDeadlineEntity = CourseDeadlineEntity(
+            uniqueKey = d.uniqueKey,
+            courseId = d.courseId,
+            courseName = d.courseName,
+            title = d.title,
+            jalaliDate = d.jalaliDate,
+            timeText = d.timeText,
+            snippet = d.snippet,
+            source = d.source.name,
+            isSubmitted = d.isSubmitted,
+            url = d.url
+        )
+    }
+}
+
+@Entity(tableName = "parsed_resources")
+data class ParsedResourceCacheEntity(
+    @PrimaryKey val resourceKey: String,
+    val courseId: Int,
+    val title: String,
+    val scannedAtMillis: Long
+)
+
+@Dao
+interface CourseDeadlineDao {
+    @Query("SELECT * FROM course_deadlines ORDER BY jalaliDate ASC, timeText ASC, courseName ASC")
+    fun observeAllDeadlines(): Flow<List<CourseDeadlineEntity>>
+
+    @Query("SELECT * FROM course_deadlines WHERE jalaliDate = :jalaliDate ORDER BY timeText ASC, courseName ASC")
+    suspend fun getDeadlinesForDate(jalaliDate: String): List<CourseDeadlineEntity>
+
+    @Query("SELECT * FROM course_deadlines WHERE uniqueKey LIKE :prefix || '%'")
+    suspend fun getDeadlinesByPrefix(prefix: String): List<CourseDeadlineEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertDeadlines(items: List<CourseDeadlineEntity>)
+
+    @Query("DELETE FROM course_deadlines")
+    suspend fun clearAllDeadlines()
+
+    @Transaction
+    suspend fun replaceAllDeadlines(items: List<CourseDeadlineEntity>) {
+        clearAllDeadlines()
+        if (items.isNotEmpty()) {
+            upsertDeadlines(items)
+        }
+    }
+
+    @Query("SELECT * FROM parsed_resources WHERE resourceKey = :key LIMIT 1")
+    suspend fun getParsedResource(key: String): ParsedResourceCacheEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertParsedResource(item: ParsedResourceCacheEntity)
+
+    @Query("DELETE FROM parsed_resources")
+    suspend fun clearParsedResources()
+}
+
+@Entity(tableName = "manual_events")
+data class ManualEventEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0L,
+    val title: String,
+    val jalaliDate: String,
+    val timeText: String,
+    val description: String,
+    val createdAtMillis: Long = System.currentTimeMillis()
+) {
+    fun toDomain(): ManualEvent = ManualEvent(
+        id = id,
+        title = title,
+        jalaliDate = jalaliDate,
+        timeText = timeText,
+        description = description
+    )
+}
+
+@Dao
+interface ManualEventDao {
+    @Query("SELECT * FROM manual_events ORDER BY jalaliDate ASC, timeText ASC, id DESC")
+    fun observeAllManualEvents(): Flow<List<ManualEventEntity>>
+
+    @Query("SELECT * FROM manual_events WHERE jalaliDate = :jalaliDate ORDER BY timeText ASC, id DESC")
+    suspend fun getManualEventsForDate(jalaliDate: String): List<ManualEventEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertEvent(item: ManualEventEntity): Long
+
+    @Query("DELETE FROM manual_events WHERE id = :id")
+    suspend fun deleteEvent(id: Long)
+
+    @Query("DELETE FROM manual_events")
+    suspend fun clearAll()
+}
+
+@Database(
+    entities = [
+        CafeteriaEntity::class,
+        FoodItemEntity::class,
+        CourseDeadlineEntity::class,
+        ParsedResourceCacheEntity::class,
+        ManualEventEntity::class
+    ],
+    version = 5,
+    exportSchema = false
+)
+abstract class AppDatabase : RoomDatabase() {
+    abstract fun foodDao(): FoodDao
+    abstract fun courseDeadlineDao(): CourseDeadlineDao
+    abstract fun manualEventDao(): ManualEventDao
+
+    companion object {
+        @Volatile
+        private var INSTANCE: AppDatabase? = null
+
+        fun getInstance(context: Context): AppDatabase {
+            return INSTANCE ?: synchronized(this) {
+                INSTANCE ?: Room.databaseBuilder(
+                    context.applicationContext,
+                    AppDatabase::class.java,
+                    "aut_food_db"
+                ).fallbackToDestructiveMigration()
+                    .build()
+                    .also { INSTANCE = it }
+            }
+        }
+    }
+}

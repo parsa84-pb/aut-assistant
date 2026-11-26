@@ -1,0 +1,333 @@
+package ir.aut.foodnotifier.ui.screens
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Logout
+import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.School
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Card
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import ir.aut.foodnotifier.data.model.AppThemeMode
+import ir.aut.foodnotifier.data.model.AppThemePalette
+import ir.aut.foodnotifier.data.model.Gender
+import ir.aut.foodnotifier.ui.MainUiState
+import ir.aut.foodnotifier.util.JalaliCalendar
+
+@Composable
+fun SettingsScreen(
+    state: MainUiState,
+    onSelectThemeMode: (AppThemeMode) -> Unit,
+    onSelectThemePalette: (AppThemePalette) -> Unit,
+    onUpdateGender: (Gender) -> Unit,
+    onToggleCafeteria: (Int, Boolean) -> Unit,
+    onToggleDailyNotification: (Boolean) -> Unit,
+    onToggleDailyNotifyWhenEmpty: (Boolean) -> Unit,
+    onSelectDailyHour: (Int, Int) -> Unit,
+    onTestDailyNotification: () -> Unit,
+    onToggleWednesdayWatcher: (Boolean) -> Unit,
+    onToggleCoursesSync: (Boolean) -> Unit,
+    onRescanCoursesPdfs: () -> Unit,
+    onLogout: () -> Unit
+) {
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(14.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        item {
+            Card(shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.padding(14.dp)) {
+                    Text(
+                        text = "ظاهر برنامه (تم)",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        AppThemeMode.entries.forEach { mode ->
+                            FilterChip(
+                                selected = state.themeMode == mode,
+                                onClick = { onSelectThemeMode(mode) },
+                                label = { Text(mode.labelFa) }
+                            )
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Text(
+                        text = "رنگ پوسته برنامه",
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Spacer(modifier = Modifier.height(6.dp))
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        items(AppThemePalette.entries) { palette ->
+                            FilterChip(
+                                selected = state.themePalette == palette,
+                                onClick = { onSelectThemePalette(palette) },
+                                leadingIcon = {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(14.dp)
+                                            .clip(CircleShape)
+                                            .background(Color(palette.previewColorHex))
+                                    )
+                                },
+                                label = { Text(palette.labelFa) }
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        item {
+            Card(shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.padding(14.dp)) {
+                    Text(
+                        text = "جنسیت و فیلتر سلف‌ها",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Gender.entries.forEach { gender ->
+                            FilterChip(
+                                selected = state.gender == gender,
+                                onClick = { onUpdateGender(gender) },
+                                label = { Text(gender.labelFa) }
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        item {
+            Card(shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.padding(14.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "نوتیفیکیشن روزانه غذای رزرو شده",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                text = "هر روز یادآوری می‌کند غذای رزرو شده امروزتان چیست",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Switch(
+                            checked = state.dailyNotificationEnabled,
+                            onCheckedChange = onToggleDailyNotification
+                        )
+                    }
+
+                    if (state.dailyNotificationEnabled) {
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Text(
+                            text = "ساعت ارسال نوتیف روزانه:",
+                            style = MaterialTheme.typography.labelMedium
+                        )
+                        Spacer(modifier = Modifier.height(6.dp))
+                        val hourOptions = listOf(7 to 30, 8 to 0, 9 to 0, 10 to 0)
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            hourOptions.forEach { (h, m) ->
+                                val label = JalaliCalendar.toPersianDigits(String.format("%02d:%02d", h, m))
+                                FilterChip(
+                                    selected = state.dailyHour == h && state.dailyMinute == m,
+                                    onClick = { onSelectDailyHour(h, m) },
+                                    label = { Text(label) }
+                                )
+                            }
+                        }
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "اعلان در روزهایی که رزرو ندارید",
+                                style = MaterialTheme.typography.bodySmall
+                            )
+                            Switch(
+                                checked = state.dailyNotifyWhenEmpty,
+                                onCheckedChange = onToggleDailyNotifyWhenEmpty
+                            )
+                        }
+
+                        Spacer(modifier = Modifier.height(8.dp))
+                        OutlinedButton(
+                            onClick = onTestDailyNotification,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Icon(Icons.Default.Notifications, contentDescription = null)
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("ارسال تست نوتیفیکیشن (غذا و ددلاین‌ها)")
+                        }
+                    }
+                }
+            }
+        }
+
+        item {
+            Card(shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth()) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(14.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "پایش خودکار چهارشنبه‌ها",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = "چک هر ۳۰ دقیقه از ۱۰:۰۰ صبح تا انتشار کامل لیست غذای هفته بعد",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Switch(
+                        checked = state.wednesdayWatcherEnabled,
+                        onCheckedChange = onToggleWednesdayWatcher
+                    )
+                }
+            }
+        }
+
+        item {
+            Card(shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.padding(14.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "همگام‌سازی ددلاین‌های کورسز (فقط-خواندنی)",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                text = "خواندن تقویم و فایل‌های PDF دروس از courses.aut.ac.ir بدون هیچ تغییری",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Switch(
+                            checked = state.coursesSyncEnabled,
+                            onCheckedChange = onToggleCoursesSync
+                        )
+                    }
+                    if (state.lastCoursesStatusText.isNotBlank()) {
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Text(
+                            text = "آخرین وضعیت: ${state.lastCoursesStatusText}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                    if (state.coursesSyncEnabled) {
+                        Spacer(modifier = Modifier.height(8.dp))
+                        OutlinedButton(
+                            onClick = onRescanCoursesPdfs,
+                            enabled = !state.isLoading,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Icon(Icons.Default.School, contentDescription = null)
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("اسکن مجدد فایل‌های PDF کورسز")
+                        }
+                    }
+                }
+            }
+        }
+
+        item {
+            Text(
+                text = "سلف‌های تحت پایش (${state.gender.labelFa})",
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.Bold
+            )
+        }
+
+        items(state.cafeterias, key = { it.id }) { cafeteria ->
+            val checked = cafeteria.id !in state.excludedCafeteriaIds
+            Card(shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth()) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 10.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Checkbox(
+                        checked = checked,
+                        onCheckedChange = { isChecked -> onToggleCafeteria(cafeteria.id, isChecked) }
+                    )
+                    Text(
+                        text = cafeteria.name,
+                        style = MaterialTheme.typography.bodySmall,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+            }
+        }
+
+        item {
+            Spacer(modifier = Modifier.height(6.dp))
+            OutlinedButton(
+                onClick = onLogout,
+                colors = ButtonDefaults.outlinedButtonColors(
+                    contentColor = MaterialTheme.colorScheme.error
+                ),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Icon(Icons.AutoMirrored.Filled.Logout, contentDescription = null)
+                Spacer(modifier = Modifier.width(6.dp))
+                Text("خروج از حساب کاربری و پاک کردن اطلاعات")
+            }
+        }
+    }
+}
