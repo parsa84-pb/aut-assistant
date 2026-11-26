@@ -272,7 +272,7 @@ interface ManualEventDao {
         ParsedResourceCacheEntity::class,
         ManualEventEntity::class
     ],
-    version = 5,
+    version = 6,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -284,13 +284,22 @@ abstract class AppDatabase : RoomDatabase() {
         @Volatile
         private var INSTANCE: AppDatabase? = null
 
+        private val MIGRATION_5_6 = object : androidx.room.migration.Migration(5, 6) {
+            override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+                // Force clean re-extraction of PDF deadlines with improved snippet formatting while keeping manual events.
+                db.execSQL("DELETE FROM parsed_resources")
+                db.execSQL("DELETE FROM course_deadlines")
+            }
+        }
+
         fun getInstance(context: Context): AppDatabase {
             return INSTANCE ?: synchronized(this) {
                 INSTANCE ?: Room.databaseBuilder(
                     context.applicationContext,
                     AppDatabase::class.java,
                     "aut_food_db"
-                ).fallbackToDestructiveMigration()
+                ).addMigrations(MIGRATION_5_6)
+                    .fallbackToDestructiveMigration()
                     .build()
                     .also { INSTANCE = it }
             }

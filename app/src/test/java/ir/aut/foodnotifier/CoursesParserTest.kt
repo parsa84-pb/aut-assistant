@@ -61,9 +61,13 @@ class CoursesParserTest {
         assertEquals("انتهایکلاسدرس", res3[0].timeText)
 
         // Exact word-reversed text output by PDFBox 2.0.27 on HW3_Intro_to_Robotics.pdf
-        val pdfboxSortedLine = "درس کالس انتهای آذر، ۷ شنبه تحویل: موعد"
+        val pdfboxMultiLine = """
+            HW3 با نام او
+            درس کالس انتهای آذر، ۷ شنبه تحویل: موعد
+            ی را مشاب ... چهارچوب ربات این برای یرد: ب نظر در زیر ش ل RP ربات ۱
+        """.trimIndent()
         val res4 = CourseDeadlineExtractor.extractDeadlines(
-            rawText = pdfboxSortedLine,
+            rawText = pdfboxMultiLine,
             courseId = 114497,
             courseName = "مقدمه ای بر رباتیک",
             itemTitle = "HW3",
@@ -75,6 +79,24 @@ class CoursesParserTest {
         assertEquals(1, res4.size)
         assertEquals("1405/09/07", res4[0].jalaliDate)
         assertEquals("انتهای کلاس درس", res4[0].timeText)
+        assertEquals("موعد تحویل: شنبه 7 آذر، انتهای کلاس درس", res4[0].snippet)
+        assertFalse(res4[0].snippet.contains("ش ل"))
+        assertFalse(res4[0].snippet.contains("او نام"))
+
+        // Corrupted PDF glyphs on the deadline line itself should drop the garbled snippet cleanly
+        val corruptedLine = "موعد تحویل: شنبه 7 آذر ش ل ب یرد"
+        val res5 = CourseDeadlineExtractor.extractDeadlines(
+            rawText = corruptedLine,
+            courseId = 114497,
+            courseName = "مقدمه ای بر رباتیک",
+            itemTitle = "HW3",
+            source = DeadlineSource.FILE_PDF,
+            url = "",
+            uniquePrefix = "RES_CORRUPT",
+            referenceJalali = ref
+        )
+        assertEquals(1, res5.size)
+        assertEquals("", res5[0].snippet)
     }
 
     @Test

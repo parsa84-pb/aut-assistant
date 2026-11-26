@@ -210,6 +210,7 @@ object CourseDeadlineExtractor {
             if (dateG.isBefore(refG.minusDays(120)) || dateG.isAfter(refG.plusDays(240))) return
 
             val timeMatch = TIME_REGEX.find(context)?.value?.trim().orEmpty()
+            val cleanSnippet = buildCleanSnippet(text, matchRange)
             val dateKey = date.formatSlashAscii()
             val uniqueKey = "${uniquePrefix}_$dateKey"
             if (!out.containsKey(uniqueKey)) {
@@ -220,7 +221,7 @@ object CourseDeadlineExtractor {
                     title = itemTitle,
                     jalaliDate = dateKey,
                     timeText = timeMatch,
-                    snippet = context.take(160),
+                    snippet = cleanSnippet,
                     source = source,
                     isSubmitted = null,
                     url = url
@@ -294,6 +295,62 @@ object CourseDeadlineExtractor {
             val gDate = runCatching { LocalDate.of(y, month, d) }.getOrNull() ?: continue
             tryAdd(m.range, JalaliCalendar.toJalali(gDate))
         }
+    }
+
+    private fun buildCleanSnippet(text: String, matchRange: IntRange): String {
+        val lineStart = text.lastIndexOf('\n', matchRange.first).let { if (it < 0) 0 else it + 1 }
+        val lineEnd = text.indexOf('\n', matchRange.last).let { if (it < 0) text.length else it }
+        var line = text.substring(lineStart, lineEnd)
+            .replace('\r', ' ')
+            .replace("کالس", "کلاس")
+            .replace(Regex("""\s+"""), " ")
+            .trim()
+
+        if (line.isBlank()) return ""
+
+        val relMatchStart = (matchRange.first - lineStart).coerceIn(0, line.length)
+        val relMatchEnd = (matchRange.last + 1 - lineStart).coerceIn(relMatchStart, line.length)
+
+        // If a PDF question statement starts after the deadline on the same line, trim before it.
+        val tailStart = minOf(line.length, relMatchEnd + 28)
+        if (tailStart < line.length) {
+            val questionSplit = Regex("""(?:\s+[1-9]\s+[آ-یA-Za-z]|\s+سوال\s+[۱1])""")
+                .find(line, startIndex = tailStart)
+            if (questionSplit != null) {
+                line = line.substring(0, questionSplit.range.first).trim()
+            }
+        }
+
+        // If the single line is long (e.g., announcement paragraph), center around the matched date cleanly.
+        if (line.length > 130) {
+            val start = line.lastIndexOfAny(charArrayOf('.', '؛', '|'), startIndex = relMatchStart)
+                .let { if (it >= 0 && relMatchStart - it <= 75) it + 1 else maxOf(0, relMatchStart - 55) }
+            val end = line.indexOfAny(charArrayOf('.', '؛', '|'), startIndex = relMatchEnd)
+                .let { if (it >= 0 && it - relMatchEnd <= 75) it else minOf(line.length, relMatchEnd + 55) }
+
+            val adjustedStart = if (start > 0) {
+                line.indexOf(' ', start).let { if (it in start until relMatchStart) it + 1 else start }
+            } else {
+                0
+            }
+            val adjustedEnd = if (end < line.length) {
+                line.lastIndexOf(' ', end).let { if (it > relMatchEnd) it else end }
+            } else {
+                line.length
+            }
+            line = line.substring(adjustedStart, adjustedEnd).trim()
+        }
+
+        return if (looksCorruptedPdfText(line)) "" else line
+    }
+
+    private fun looksCorruptedPdfText(line: String): Boolean {
+        if (line.contains('\uFFFD')) return true
+        // Isolated 1-letter Persian glyphs (excluding "و" / "ی") strongly indicate broken PDF ToUnicode extraction.
+        val brokenGlyphs = Regex("""(?<!\p{L})[آابپتثجچحخدذرزژسشصضطظعغفقکگلمنه](?!\p{L})""")
+            .findAll(line)
+            .count()
+        return brokenGlyphs >= 2
     }
 
     private fun inferJalaliYear(targetMonth: Int, ref: JalaliDate): Int = when {
