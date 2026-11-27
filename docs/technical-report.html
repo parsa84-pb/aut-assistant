@@ -1,0 +1,516 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>گزارش فنی کامل دستیار امیرکبیر (AUT Assistant v2.1.1)</title>
+  <style>
+    @import url('https://cdn.jsdelivr.net/gh/rastikerdar/vazirmatn@v33.003/Vazirmatn-font-face.css');
+
+    :root {
+      --primary: #0b5e4d;
+      --primary-light: #e6f4f0;
+      --blue: #1565c0;
+      --blue-light: #edf4fc;
+      --amber: #b45309;
+      --amber-light: #fef6e7;
+      --border: #d5e2dc;
+      --text: #1b2622;
+      --muted: #4b6159;
+      --bg: #f6faf8;
+      --card: #ffffff;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      padding: 28px 20px 60px;
+      background: var(--bg);
+      color: var(--text);
+      font-family: 'B Nazanin', 'BNazanin', 'Vazirmatn', 'Tahoma', sans-serif;
+      font-size: 18px;
+      line-height: 1.9;
+    }
+
+    .container {
+      max-width: 1080px;
+      margin: 0 auto;
+    }
+
+    .hero {
+      background: linear-gradient(135deg, #0b5e4d 0%, #0f7661 100%);
+      color: #ffffff;
+      border-radius: 18px;
+      padding: 28px 32px;
+      margin-bottom: 24px;
+      box-shadow: 0 10px 28px rgba(11, 94, 77, 0.16);
+    }
+
+    .hero h1 {
+      margin: 0 0 8px;
+      font-size: 30px;
+      line-height: 1.4;
+    }
+
+    .hero p {
+      margin: 0;
+      font-size: 17.5px;
+      opacity: 0.94;
+    }
+
+    .meta-badges {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-top: 14px;
+    }
+
+    .badge {
+      background: rgba(255, 255, 255, 0.16);
+      border: 1px solid rgba(255, 255, 255, 0.28);
+      padding: 2px 12px;
+      border-radius: 999px;
+      font-size: 15px;
+    }
+
+    .toc {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 18px 24px;
+      margin-bottom: 22px;
+    }
+
+    .toc h2 {
+      margin: 0 0 10px;
+      font-size: 21px;
+      color: var(--primary);
+    }
+
+    .toc ol {
+      margin: 0;
+      padding-right: 22px;
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+      gap: 4px 20px;
+    }
+
+    .toc a {
+      color: var(--blue);
+      text-decoration: none;
+    }
+
+    .toc a:hover {
+      text-decoration: underline;
+    }
+
+    section.card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 24px 28px;
+      margin-bottom: 22px;
+      box-shadow: 0 2px 10px rgba(0, 0, 0, 0.03);
+    }
+
+    h2.sec-title {
+      margin: 0 0 14px;
+      padding-bottom: 8px;
+      border-bottom: 2px solid var(--primary-light);
+      color: var(--primary);
+      font-size: 24px;
+    }
+
+    h3 {
+      margin: 18px 0 8px;
+      color: #0e4a3d;
+      font-size: 20px;
+    }
+
+    p {
+      margin: 8px 0 12px;
+    }
+
+    ul, ol {
+      margin: 6px 0 14px;
+      padding-right: 24px;
+    }
+
+    li {
+      margin-bottom: 6px;
+    }
+
+    code, .ltr {
+      font-family: 'Consolas', 'Courier New', monospace;
+      direction: ltr;
+      unicode-bidi: embed;
+      font-size: 14.5px;
+    }
+
+    code {
+      background: #eef4f1;
+      color: #0b4a3d;
+      padding: 1px 6px;
+      border-radius: 6px;
+      border: 1px solid #dce8e2;
+    }
+
+    pre {
+      direction: ltr;
+      text-align: left;
+      background: #0f1916;
+      color: #dff5eb;
+      padding: 14px 18px;
+      border-radius: 12px;
+      overflow-x: auto;
+      font-family: 'Consolas', 'Courier New', monospace;
+      font-size: 13.5px;
+      line-height: 1.6;
+      margin: 12px 0;
+    }
+
+    .callout {
+      background: var(--primary-light);
+      border-right: 4px solid var(--primary);
+      border-radius: 10px;
+      padding: 12px 16px;
+      margin: 14px 0;
+    }
+
+    .callout.blue {
+      background: var(--blue-light);
+      border-right-color: var(--blue);
+    }
+
+    .callout.amber {
+      background: var(--amber-light);
+      border-right-color: var(--amber);
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin: 14px 0;
+      font-size: 16.5px;
+    }
+
+    th, td {
+      border: 1px solid var(--border);
+      padding: 9px 12px;
+      text-align: right;
+      vertical-align: top;
+    }
+
+    th {
+      background: #edf5f1;
+      color: var(--primary);
+      font-weight: bold;
+    }
+
+    figure {
+      margin: 18px 0;
+      background: #0d1512;
+      border-radius: 14px;
+      padding: 12px;
+      border: 1px solid #244036;
+      text-align: center;
+    }
+
+    figure img {
+      max-width: 100%;
+      height: auto;
+      border-radius: 8px;
+      display: block;
+      margin: 0 auto;
+    }
+
+    figcaption {
+      color: #b9d7ca;
+      font-size: 15.5px;
+      margin-top: 10px;
+    }
+
+    .block-row {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+      gap: 12px;
+      margin: 14px 0;
+    }
+
+    .mini-block {
+      background: #f8fbf9;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px 14px;
+    }
+
+    .mini-block strong {
+      display: block;
+      color: var(--primary);
+      margin-bottom: 4px;
+    }
+
+    .footer-note {
+      text-align: center;
+      color: var(--muted);
+      font-size: 15.5px;
+      margin-top: 26px;
+    }
+
+    @media print {
+      body {
+        background: #ffffff;
+        padding: 0;
+        font-size: 15px;
+      }
+      section.card, .toc {
+        box-shadow: none;
+        break-inside: avoid;
+      }
+      .hero {
+        box-shadow: none;
+      }
+      figure {
+        break-inside: avoid;
+      }
+    }
+  </style>
+</head>
+<body>
+<div class="container">
+
+  <header class="hero">
+    <h1>گزارش فنی جامع: نحوه عملکرد اپلیکیشن «دستیار امیرکبیر» (<span class="ltr">aut-assistant</span>)</h1>
+    <p>بررسی گام‌به‌گام از لحظه ارسال اولین درخواست <span class="ltr">HTTP</span> به سامانه‌های دانشگاه صنعتی امیرکبیر تا پردازش <span class="ltr">HTML / PDF</span>، ذخیره‌سازی رمزنگاری‌شده، زمان‌بندی پس‌زمینه و رندر در رابط کاربری <span class="ltr">Jetpack Compose</span></p>
+    <div class="meta-badges">
+      <span class="badge">نسخه ۲.۱.۱ (<span class="ltr">versionCode = 3</span>)</span>
+      <span class="badge">کدگذاری: <span class="ltr">UTF-8 / RTL</span></span>
+      <span class="badge">فونت استاندارد: <span class="ltr">B Nazanin</span></span>
+      <span class="badge">ساخته‌شده با <span class="ltr">Gemini 4 Hydrogen</span> در <span class="ltr">Antigravity</span></span>
+    </div>
+  </header>
+
+  <nav class="toc">
+    <h2>فهرست مطالب گزارش</h2>
+    <ol>
+      <li><a href="#sec1">معماری ۵ لایه و بلوک دیاگرام سیستم</a></li>
+      <li><a href="#sec2">فاز اول: ورود یکپارچه <span class="ltr">CAS SSO</span> و مدیریت کوکی</a></li>
+      <li><a href="#sec3">فاز دوم: چرخه واکشی ۴ هفته از سامانه غذا</a></li>
+      <li><a href="#sec4">فاز سوم: اتصال فقط‌خواندنی به کورسز و استخراج <span class="ltr">PDF</span></a></li>
+      <li><a href="#sec5">فاز چهارم: دیتابیس <span class="ltr">Room v6</span> و ذخیره‌سازی امن</a></li>
+      <li><a href="#sec6">فاز پنجم: زمان‌بندی پس‌زمینه و ۳ کانال نوتیفیکیشن</a></li>
+      <li><a href="#sec7">فاز ششم: جریان واکنش‌گرا تا تقویم <span class="ltr">Jetpack Compose</span></a></li>
+    </ol>
+  </nav>
+
+  <section id="sec1" class="card">
+    <h2 class="sec-title">۱. معماری کلی ۵ لایه و بلوک دیاگرام سیستم</h2>
+    <p>اپلیکیشن <strong>دستیار امیرکبیر</strong> بر پایه الگوی معماری واکنش‌گرا (<span class="ltr">Reactive Unidirectional Data Flow</span>) و تفکیک کامل مسئولیت‌ها در پنج لایه پیاده‌سازی شده است. تمام درخواست‌های شبکه روی ترد <span class="ltr">Dispatchers.IO</span> اجرا می‌شوند و تنها خروجی نهایی آن‌ها به صورت اتمی وارد دیتابیس محلی <span class="ltr">Room</span> می‌شود؛ سپس رابط کاربری با گوش دادن به جریان‌های <span class="ltr">Flow</span> به‌صورت خودکار به‌روزرسانی می‌گردد.</p>
+
+    <figure>
+      <img src="images/architecture-block-diagram.png" alt="بلوک دیاگرام معماری لایه‌ای دستیار امیرکبیر">
+      <figcaption>شکل ۱: بلوک دیاگرام معماری ۵ لایه اپلیکیشن (UI، ViewModel، Repository، Network/Parser، Local DB و Workers)</figcaption>
+    </figure>
+
+    <div class="block-row">
+      <div class="mini-block">
+        <strong>۱. لایه نمایش (<span class="ltr">UI / Compose</span>)</strong>
+        صفحه‌های <code>LoginScreen</code>، <code>CalendarScreen</code>، <code>MenuWatchScreen</code> و <code>SettingsScreen</code> با ۵ پالت رنگی و حالت روشن/تیره.
+      </div>
+      <div class="mini-block">
+        <strong>۲. لایه مدیریت وضعیت (<span class="ltr">ViewModel</span>)</strong>
+        کلاس <code>MainViewModel</code> با ترکیب هم‌زمان ۵ جریان داده در <code>uiState: StateFlow&lt;MainUiState&gt;</code>.
+      </div>
+      <div class="mini-block">
+        <strong>۳. لایه مخزن (<span class="ltr">Repositories</span>)</strong>
+        <code>FoodRepository</code> و <code>CoursesRepository</code> برای هماهنگی شبکه، کش محلی، ایزوله‌سازی خطا و ثبت رویدادهای دستی.
+      </div>
+      <div class="mini-block">
+        <strong>۴. لایه شبکه و استخراج</strong>
+        <code>AutFoodClient</code>، <code>AutFoodParser</code>، <code>CoursesClient</code>، <code>CoursesParser</code> و <code>CourseDeadlineExtractor</code>.
+      </div>
+      <div class="mini-block">
+        <strong>۵. ذخیره‌سازی و زمان‌بندی</strong>
+        <code>AppDatabase (v6)</code>، <code>SecurePrefs</code>، <code>Schedulers</code>، <code>DailyReservationWorker</code> و <code>WednesdayMenuCheckWorker</code>.
+      </div>
+    </div>
+
+    <figure>
+      <img src="images/request-to-ui-pipeline.png" alt="نمودار جریان گام‌به‌گام از ارسال درخواست HTTP تا نمایش در تقویم">
+      <figcaption>شکل ۲: پایپ‌لاین کامل اجرا از ارسال اولین درخواست <span class="ltr">HTTP</span> تا رندر نهایی روی تقویم شمسی و ارسال اعلان</figcaption>
+    </figure>
+  </section>
+
+  <section id="sec2" class="card">
+    <h2 class="sec-title">۲. فاز اول: احراز هویت یکپارچه (<span class="ltr">CAS SSO</span>) و مدیریت سشن</h2>
+    <p>هر دو سامانه تغذیه (<code>food.aut.ac.ir</code>) و کورسز (<code>courses.aut.ac.ir</code>) برای ورود از درگاه احراز هویت مرکزی دانشگاه (<code>accounts.aut.ac.ir/cas/login</code>) استفاده می‌کنند. اپلیکیشن برای هر کدام یک کلاینت <code>OkHttpClient</code> مجزا همراه با یک <code>CookieJar</code> درون‌حافظه‌ای و یک قفل هم‌زمانی <code>Mutex</code> دارد تا درخواست‌های موازی کاربر و سرویس‌های پس‌زمینه با یکدیگر تداخل نکنند.</p>
+
+    <h3>مراحل دقیق دست‌دهی (<span class="ltr">CAS Handshake</span>)</h3>
+    <ol>
+      <li><strong>بررسی نشست فعال (<span class="ltr">Session Probe</span>):</strong> ابتدا یک درخواست <code>GET</code> به صفحه مقصد (<code>https://food.aut.ac.ir/Reserves</code> یا <code>https://courses.aut.ac.ir/my/</code>) ارسال می‌شود.</li>
+      <li><strong>تشخیص ریدایرکت به <span class="ltr">CAS</span>:</strong> اگر نشانی نهایی شامل <code>accounts.aut.ac.ir/cas/login</code> باشد یا داخل <span class="ltr">HTML</span> فرم <code>form#fm1 input[name=execution]</code> دیده شود، سیستم متوجه می‌شود نشست منقضی شده و باید ورود مجدد انجام شود.</li>
+      <li><strong>بررسی نبود کپچا و استخراج فیلدهای مخفی:</strong> تابع <code>AutFoodParser.parseCasLoginForm</code> وجود هرگونه تصویر کپچا یا ریکپچا را چک می‌کند (در صورت وجود کپچا عملیات متوقف و به کاربر اطلاع داده می‌شود) و تمام فیلدهای مخفی سرور از جمله <code>execution</code> و <code>_eventId=submit</code> را از فرم می‌خواند.</li>
+      <li><strong>ارسال فرم ورود با رمز داخل گوشی:</strong> درخواست <code>POST</code> با فیلدهای <code>username</code>، <code>password</code>، <code>submit=ورود</code> و فیلدهای مخفی با هدر <code>Referer</code> به اکشن فرم ارسال می‌شود. با فعال بودن <code>followRedirects(true)</code>، تیکت <span class="ltr">CAS</span> به‌صورت خودکار به کوکی سشن روی دامنه غذا یا کورسز تبدیل و در <code>CookieJar</code> ذخیره می‌شود.</li>
+    </ol>
+
+    <div class="callout">
+      <strong>نکته امنیتی:</strong> نام کاربری و رمز عبور هیچ‌گاه در فایل متنی ساده ذخیره نمی‌شوند؛ بلکه با <code>EncryptedSharedPreferences</code> (الگوریتم رمزنگاری <code>AES256_SIV</code> برای کلیدها و <code>AES256_GCM</code> برای مقادیر، همراه با کلید سخت‌افزاری <code>MasterKey AES256_GCM</code>) فقط روی دستگاه خود کاربر نگهداری شده و مستقیماً به سرورهای دانشگاه ارسال می‌شوند.
+    </div>
+  </section>
+
+  <section id="sec3" class="card">
+    <h2 class="sec-title">۳. فاز دوم: چرخه واکشی ۴ هفته از سامانه غذا (<span class="ltr">food.aut.ac.ir</span>)</h2>
+    <p>سامانه غذا برای نمایش برنامه هفتگی هر سلف بر اساس نشست (<span class="ltr">Server-Side Session State</span>) عمل می‌کند؛ یعنی سرور وضعیت هفته جاری یا بعدی را داخل سشن کاربر نگه می‌دارد و اندپوینت‌های جلو/عقب بردن هفته روی آن وضعیت اعمال می‌شوند.</p>
+
+    <table>
+      <thead>
+        <tr>
+          <th>ترتیب اجرا</th>
+          <th>متد و نشانی <span class="ltr">Endpoint</span></th>
+          <th>پارامترهای ارسالی (<span class="ltr">Form Body</span>)</th>
+          <th>نقش در دریافت اطلاعات</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>۱</td>
+          <td><code>POST /Reserves/GetRestaurantByPersonGroup</code></td>
+          <td><code>personGroupId = 27</code></td>
+          <td>دریافت لیست <span class="ltr">JSON</span> سلف‌ها و رستوران‌ها؛ سپس فیلتر بر اساس جنسیت (<code>MALE / FEMALE</code>) و لیست سلف‌های حذف‌شده توسط کاربر.</td>
+        </tr>
+        <tr>
+          <td>۲</td>
+          <td><code>POST /Reserves/GetReservePage</code></td>
+          <td><code>restId</code>، <code>personGroupId=27</code>، <code>isKiosk=false</code></td>
+          <td>مقداردهی اجباری سشن سلف روی سرور با اولین سلف موفق. (فراخوانی بدون این مرحله باعث خطای <span class="ltr">HTTP 400</span> در مرحله بعد می‌شود.)</td>
+        </tr>
+        <tr>
+          <td>۳</td>
+          <td><code>POST /Reserves/GetCurrentReservePage</code></td>
+          <td><code>restId</code>، <code>personGroupId</code>، <code>isKiosk=false</code></td>
+          <td>برگرداندن مکان‌نمای سرور به هفته جاری (<code>Offset 0</code>) و دریافت جدول غذای هفته جاری برای سلف اول و سایر سلف‌ها.</td>
+        </tr>
+        <tr>
+          <td>۴</td>
+          <td><code>POST /Reserves/GetPreReservePage</code></td>
+          <td><code>restId</code>، <code>personGroupId</code>، <code>isKiosk=false</code></td>
+          <td>عقب‌گرد به هفته قبل (<code>Offset -1</code>) برای کامل بودن تاریخچه رزروهای هفته گذشته در تقویم.</td>
+        </tr>
+        <tr>
+          <td>۵</td>
+          <td><code>GetCurrent</code> ← دو بار <code>GetNextReservePage</code></td>
+          <td><code>restId</code>، <code>personGroupId</code>، <code>isKiosk=false</code></td>
+          <td>بازنشانی به هفته جاری و سپس جلو بردن مکان‌نما به هفته بعد (<code>+1</code>) و دو هفته آینده (<code>+2</code>).</td>
+        </tr>
+      </tbody>
+    </table>
+
+    <h3>ایزوله‌سازی خطای سلف‌ها و استخراج <span class="ltr">HTML</span></h3>
+    <ul>
+      <li>درون حلقه <code>collectCafeteriasAtCurrentCursorLocked</code>، درخواست هر سلف به‌صورت مستقل در <code>runCatching</code> اجرا می‌شود. اگر یک رستوران خطای <code>HTTP 400</code> یا <code>Server Error</code> بدهد، پیام خطای آن در <code>cafeteriaErrors[id]</code> ثبت می‌شود ولی بقیه سلف‌ها به‌طور کامل بارگذاری و نمایش داده می‌شوند.</li>
+      <li>تابع <code>AutFoodParser.parseWeekHtml</code> بخش موبایلی صفحه (<code>.PhoneView</code>) را پیمایش می‌کند؛ تاریخ هر روز از <code>.dayContainer (.day, .date)</code>، وعده‌ها از <code>.WeekMeal</code> و <code>.reserveFoodMeal (.TimeMeal)</code> و هر کارت غذا از <code>.foodMainCnt</code> خوانده می‌شود.</li>
+      <li>شناسه <span class="ltr">DOM</span> چک‌باکس (مثلاً با الگوی <code>rr...fp...dd2026_11_28...me...fo...rest...</code>) شامل کد رزرو، کد برنامه غذایی، تاریخ میلادی، کد غذا و کد سلف است. قیمت یارانه‌ای و آزاد نیز از ویژگی <code>onmouseover</code> روی برچسب غذا استخراج می‌گردد.</li>
+      <li>وضعیت <code>isReserved</code> از روی داشتن صفت <code>checked</code>، مقدار <code>data-prechecked="True"</code> یا بزرگ‌تر از صفر بودن <code>reserveRecordId</code> تشخیص داده می‌شود و امکان رزرو نیز از نبود صفت <code>disabled</code> به‌دست می‌آید.</li>
+    </ul>
+  </section>
+
+  <section id="sec4" class="card">
+    <h2 class="sec-title">۴. فاز سوم: ارتباط فقط‌خواندنی با کورسز (<span class="ltr">courses.aut.ac.ir</span>) و تحلیل <span class="ltr">PDF</span></h2>
+    <p>ماژول <code>CoursesClient</code> اکیداً به شکل <strong>فقط‌خواندنی (<span class="ltr">Read-Only</span>)</strong> طراحی شده است؛ یعنی هیچ‌گونه درخواست ثبت تمرین، تغییر وضعیت یا ویرایش فایل ارسال نمی‌کند و صرفاً صفحات درس، تقویم مودل و فایل‌های <span class="ltr">PDF</span> تمرینی را مطالعه می‌نماید.</p>
+
+    <ol>
+      <li><strong>یافتن دروس ترم جاری:</strong> پس از ورود <span class="ltr">CAS</span> و خواندن <code>/my/</code>، مقدار <code>sesskey</code> استخراج و از سرویس خواندنی <code>core_course_get_enrolled_courses_by_timeline_classification</code> با <code>classification = "inprogress"</code> لیست دروس فعال گرفته می‌شود؛ سپس تابع <code>filterLatestSemesterCourses</code> با یافتن بیشینه پیشوند کد ترم (مثل <code>4051</code>) دروس ترم‌های قبل را کنار می‌گذارد.</li>
+      <li><strong>تقویم رسمی مودل و وضعیت تحویل:</strong> رویدادهای صفحه <code>calendar/view.php?view=upcoming</code> و <code>view=month</code> خوانده می‌شوند. زمان یونیکس هر رویداد با منطقه زمانی <code>Asia/Tehran</code> به تاریخ شمسی دقیق تبدیل می‌شود و اگر لینک <code>mod/assign/view.php?id=...</code> داشته باشد، وضعیت تحویل آن (<code>تحویل داده شده</code> در برابر <code>No submissions</code>) با یک درخواست <code>GET</code> خواندنی استعلام می‌گردد.</li>
+      <li><strong>فیلتر هوشمند فایل‌ها و کش دانلود (<span class="ltr">Cache</span>):</strong> تابع <code>shouldScanResource</code> قبل از دانلود هر فایل، فرمت‌های غیر-<span class="ltr">PDF</span> و فایل‌های درسی مثل <code>Lec</code>، <code>Lecture</code>، <code>Slide</code>، <code>Sol</code>، <code>جزوه</code>، <code>اسلاید</code> و <code>حل تمرین</code> را کنار می‌گذارد. همچنین شناسه فایل‌های اسکن‌شده در جدول <code>parsed_resources</code> ثبت می‌شود تا در رفرش‌های بعدی دوباره دانلود نشوند (محدودیت ایمنی هر <span class="ltr">PDF</span>: حداکثر ۴ مگابایت و ۶ صفحه اول).</li>
+      <li><strong>چالش فایل‌های <span class="ltr">PDF</span> فارسی (<span class="ltr">XeLaTeX</span>) و استخراج تک‌خط تمیز:</strong>
+        <ul>
+          <li>بسیاری از فایل‌های تمرین فارسی (مثل تمرین‌های <span class="ltr">XeLaTeX</span>) هنگام استخراج با <code>PDFTextStripper(sortByPosition = true)</code> خط‌های خود را با ترتیب کلمه‌ای برعکس (مثل <code>درس کالس انتهای آذر، ۷ شنبه تحویل: موعد</code>) یا با حروف فونت معکوس و کامای عربی <code>،</code> تحویل می‌دهند.</li>
+          <li>موتور <code>CourseDeadlineExtractor</code> به‌طور خودکار سه نسخه از متن می‌سازد: نسخه مرتب‌سازی کلمه‌ای معکوس (<code>wordReversed</code>)، نسخه نرمال‌شده فارسی/رقمی (<code>norm</code>) و نسخه برعکس حرفی پیش از نرمال‌سازی <span class="ltr">NFKC</span>؛ و تاریخ‌ها را در الگوهای فارسی (با پشتیبانی از جداکننده <code>[\s،,:;\-]*</code>)، عددی شمسی (<code>YYYY/MM/DD</code> و <code>MM/DD</code> همراه کلیدواژه موعد) و میلادی تطبیق می‌دهد.</li>
+          <li>در نسخه <strong>۲.۱.۱</strong>، تابع <code>buildCleanSnippet</code> فقط <strong>همان تک‌خط تمیزِ حاوی ددلاین</strong> را استخراج می‌کند (مثلاً صرفاً <code>موعد تحویل: شنبه ۷ آذر، انتهای کلاس درس</code>)، از ورود به متن سوالات شماره‌دار بعدی جلوگیری می‌کند و با <code>looksCorruptedPdfText</code> در صورت وجود گلیف‌های تک‌حرفی شکسته در خطِ استخراج‌شده، از نمایش متن نامفهوم در کارت جلوگیری می‌نماید.</li>
+        </ul>
+      </li>
+    </ol>
+  </section>
+
+  <section id="sec5" class="card">
+    <h2 class="sec-title">۵. فاز چهارم: ساختار دیتابیس <span class="ltr">Room (v6)</span> و <span class="ltr">SecurePrefs</span></h2>
+    <p>تمام داده‌های قابل نمایش در رابط کاربری ابتدا در دیتابیس <span class="ltr">SQLite</span> محلی (<code>aut_food_db</code>) ذخیره می‌شوند تا اپلیکیشن حتی در حالت آفلاین یا قطعی لحظه‌ای سایت دانشگاه تمام برنامه غذا، ددلاین‌ها و رویدادهای شخصی را فوراً نشان دهد.</p>
+
+    <table>
+      <thead>
+        <tr>
+          <th>نام جدول (<span class="ltr">Entity</span>)</th>
+          <th>محتوا و کلید اصلی</th>
+          <th>نقش در سیستم</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><code>cafeterias</code></td>
+          <td><code>id</code>، نام، کد گروه، وضعیت انتشار هفته بعد، آخرین خطا</td>
+          <td>نگهداری وضعیت سلف‌های مرتبط با جنسیت کاربر و نمایش خطای هر سلف به صورت مجزا.</td>
+        </tr>
+        <tr>
+          <td><code>food_items</code></td>
+          <td><code>uniqueKey</code> شامل تاریخ، کد سلف، برنامه، غذا و وعده</td>
+          <td>نگهداری برنامه غذایی تا ۴ هفته با قیمت یارانه‌ای/آزاد و تیک رزرو.</td>
+        </tr>
+        <tr>
+          <td><code>course_deadlines</code></td>
+          <td><code>uniqueKey</code> (با پیشوند <code>CAL_</code> / <code>RES_</code> / <code>FLD_</code> / <code>FORUM_</code>)</td>
+          <td>ددلاین‌های تقویم کورسز، اطلاعیه‌ها و فایل‌های PDF همراه با وضعیت تحویل.</td>
+        </tr>
+        <tr>
+          <td><code>parsed_resources</code></td>
+          <td><code>resourceKey</code> و زمان اسکن</td>
+          <td>جلوگیری از دانلود و تحلیل مجدد PDFهای قبلاً اسکن‌شده در همگام‌سازی‌های بعدی.</td>
+        </tr>
+        <tr>
+          <td><code>manual_events</code></td>
+          <td><code>id</code> خودکار، عنوان، تاریخ شمسی، ساعت و توضیح</td>
+          <td>رویدادهای شخصی ثبت‌شده توسط کاربر؛ در آپدیت <code>Migration(5, 6)</code> کاملاً حفظ می‌شوند.</td>
+        </tr>
+      </tbody>
+    </table>
+  </section>
+
+  <section id="sec6" class="card">
+    <h2 class="sec-title">۶. فاز پنجم: زمان‌بندی پس‌زمینه (<span class="ltr">AlarmManager + WorkManager</span>) و کانال‌های اعلان</h2>
+    <p>برای آن‌که اعلان‌ها در حالت <span class="ltr">Doze</span> و بسته بودن اپلیکیشن نیز سر وقت اجرا شوند، سیستم از ترکیب <code>AlarmManager</code> (<code>setExactAndAllowWhileIdle</code> / <code>setAndAllowWhileIdle</code>) و <code>WorkManager</code> همراه با <code>BootReceiver</code> (بازیابی آلارم‌ها پس از ریستارت گوشی) استفاده می‌کند.</p>
+
+    <ul>
+      <li><strong>یادآور روزانه غذا و ددلاین‌ها (<code>DailyReservationWorker</code>):</strong>
+        در ساعت تنظیم‌شده کاربر (پیش‌فرض ۰۸:۰۰ صبح) بیدار می‌شود، در صورت اتصال اینترنت داده‌های غذا و کورسز را به‌روزرسانی می‌کند و دو اعلان مجزا می‌فرستد:
+        <ol>
+          <li>کانال <code>daily_reserved_food</code>: لیست وعده‌های رزروشده امروز (یا اطلاع خالی بودن رزرو در صورت فعال بودن گزینه مربوطه).</li>
+          <li>کانال <code>course_deadlines</code>: جمع‌آوری ددلاین‌های تحویل‌نشده (<code>isSubmitted != true</code>) و رویدادهای دستی برای <strong>فردا (روز قبل)</strong> و <strong>امروز</strong>.</li>
+        </ol>
+      </li>
+      <li><strong>پایش خودکار منوی چهارشنبه (<code>WednesdayMenuCheckWorker</code>):</strong>
+        مطابق منطق <code>Schedulers.computeNextWednesdayTriggerMillis</code>، هر چهارشنبه راس ساعت <strong>۱۰:۰۰ صبح</strong> فعال می‌شود و مادامی که سلف فعالی باقی مانده باشد یا خطایی رخ دهد، دقیقاً هر <strong>۳۰ دقیقه</strong> یک بار اندپوینت هفته بعد را بررسی می‌کند. به محض انتشار منوی هر سلف، یک نوتیفیکیشن اختصاصی روی کانال <code>wednesday_menu_published</code> ارسال و تا هفته بعد برای همان سلف تکرار نمی‌شود؛ پس از انتشار تمام سلف‌ها، حلقه ۳۰ دقیقه‌ای تا چهارشنبه بعدی متوقف می‌شود.
+      </li>
+    </ul>
+  </section>
+
+  <section id="sec7" class="card">
+    <h2 class="sec-title">۷. فاز ششم: جریان واکنش‌گرا تا تقویم و رابط کاربری <span class="ltr">Compose</span></h2>
+    <figure>
+      <img src="images/calendar-anatomy-visual.png" alt="نمای گرافیکی تقویم، نشانگرهای رنگی و کانال‌های اعلان">
+      <figcaption>شکل ۳: آناتومی صفحه تقویم، معنای ۴ نقطه رنگی زیر روزهای شمسی، فیلترها و ۳ کانال نوتیفیکیشن (نمونه نمایشی بدون اطلاعات شخصی)</figcaption>
+    </figure>
+
+    <p>در بالاترین لایه، <code>MainViewModel</code> خروجی ۴ کوئری زنده دیتابیس (<span class="ltr">Room Flow</span>) را همراه با وضعیت موقت صفحه (ماه نمایش‌داده‌شده، روز انتخابی، حالت فیلتر و وضعیت لودینگ) با عملگر <code>combine(...)</code> ترکیب و در یک جریان <code>StateFlow&lt;MainUiState&gt;</code> منتشر می‌کند:</p>
+    <ul>
+      <li><code>CalendarScreen</code> برای کل ماه مجموعه‌های <code>reservedDates</code> (نقطه سبز)، <code>availableDates</code> (نقطه نارنجی)، <code>deadlineDates</code> (نقطه آبی) و <code>manualEventDates</code> (نقطه صورتی) را به‌صورت واکنش‌گرا محاسبه می‌کند.</li>
+      <li>با انتخاب هر روز، لیست غذاهای آن روز بر اساس سلف دسته‌بندی و همراه با قیمت، وضعیت رزرو، کارت ددلاین‌های کورسز (به همراه نشان وضعیت تحویل و خط تمیز PDF) و کارت رویدادهای دستی نمایش داده می‌شود.</li>
+      <li>کل ظاهر برنامه از طریق <code>Theme.kt</code> و بر اساس تنظیمات <code>SecurePrefs</code> به‌صورت آنی بین ۵ پالت رنگی (زمردی، آبی، بنفش، نارنجی، زرشکی) و سه حالت روشن/تیره/سیستم تغییر می‌کند.</li>
+    </ul>
+  </section>
+
+  <p class="footer-note">گزارش فنی دستیار امیرکبیر (<span class="ltr">aut-assistant v2.1.1</span>) — طراحی و توسعه با <span class="ltr">Vibe Coding (Gemini 4 Hydrogen / Antigravity)</span></p>
+</div>
+</body>
+</html>
