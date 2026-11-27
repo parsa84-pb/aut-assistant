@@ -455,57 +455,105 @@ class AutFoodClient {
         username: String,
         password: String,
         gender: Gender,
-        excludedFacilityKeys: Set<String>
+        excludedFacilityKeys: Set<String>,
+        extraGroupIds: Set<Int> = emptySet()
     ): NextWeekFetchResult = withContext(Dispatchers.IO) {
         sessionMutex.withLock {
             val config = ensureAuthenticatedLocked(username, password)
             val primaryGroupId = resolveWednesdayFoodGroupId(config, gender)
-            val allCafeterias = fetchCafeteriasLocked(config, primaryGroupId, FacilityType.FOOD)
-            val activeCafeterias = allCafeterias.filter {
-                gender.matchesCafeteriaName(it.name) &&
-                    it.compositeKey !in excludedFacilityKeys &&
-                    it.id.toString() !in excludedFacilityKeys
-            }
-            if (activeCafeterias.isEmpty()) {
-                return@withLock NextWeekFetchResult(emptyList(), emptyList(), emptyMap())
-            }
-
-            val cafeteriaErrors = linkedMapOf<String, String>()
-            var initCafeteria: Cafeteria? = null
-            for (cafeteria in activeCafeterias) {
-                val initRes = runCatching { fetchReservePageHtmlLocked(config, cafeteria) }
-                if (initRes.isSuccess) {
-                    initCafeteria = cafeteria
-                    break
-                } else {
-                    cafeteriaErrors[cafeteria.compositeKey] =
-                        initRes.exceptionOrNull()?.message ?: "خطای نامشخص"
+            val groupIdsToCheck = buildList {
+                add(primaryGroupId)
+                for (extraId in extraGroupIds) {
+                    if (extraId != primaryGroupId && extraId in config.personGroups) {
+                        add(extraId)
+                    }
                 }
             }
 
-            if (initCafeteria == null) {
-                return@withLock NextWeekFetchResult(activeCafeterias, emptyList(), cafeteriaErrors)
-            }
+            val allActiveCafeterias = mutableListOf<Cafeteria>()
+            val allNextWeekResults = mutableListOf<ParsedWeekResult>()
+            val cafeteriaErrors = linkedMapOf<String, String>()
 
-            executeWeekCursorPost(CURRENT_WEEK_URL, initCafeteria)
-            val firstNextHtml = executeWeekCursorPost(NEXT_WEEK_URL, initCafeteria)
+            for (groupId in groupIdsToCheck) {
+                val groupLabel = config.personGroups[groupId].orEmpty()
+                val facilityType = FacilityType.fromGroupOrName(groupLabel)
+                if (facilityType != FacilityType.FOOD &&
+                    groupLabel.isNotBlank() &&
+                    !gender.matchesCafeteriaName(groupLabel)
+                ) {
+                    continue
+                }
 
-            val nextWeekResults = mutableListOf<ParsedWeekResult>()
-            nextWeekResults.add(AutFoodParser.parseWeekHtml(firstNextHtml, initCafeteria))
-            for (cafeteria in activeCafeterias) {
-                if (cafeteria.compositeKey == initCafeteria.compositeKey) continue
-                val res = runCatching { fetchReservePageHtmlLocked(config, cafeteria) }
-                res.fold(
-                    onSuccess = { html ->
-                        nextWeekResults.add(AutFoodParser.parseWeekHtml(html, cafeteria))
-                    },
-                    onFailure = { err ->
-                        cafeteriaErrors.putIfAbsent(cafeteria.compositeKey, err.message ?: "خطا در دریافت")
+                val isSupplementary = facilityType == FacilityType.FOOD && groupLabel.contains("مکمل")
+                val rawGroupCafs = runCatching {
+                    fetchCafeteriasLocked(config, groupId, facilityType)
+                }.getOrElse { emptyList() }
+
+                val normalizedGroupCafs = rawGroupCafs.map { caf ->
+                    if (isSupplementary && !caf.name.contains("مکمل")) {
+                        caf.copy(name = "${caf.name} (غذای مکمل)")
+                    } else {
+                        caf
                     }
-                )
+                }
+
+                val activeCafeterias = normalizedGroupCafs.filter {
+                    val genderOk = facilityType != FacilityType.FOOD || gender.matchesCafeteriaName(it.name)
+                    genderOk &&
+                        it.compositeKey !in excludedFacilityKeys &&
+                        it.id.toString() !in excludedFacilityKeys
+                }
+                if (activeCafeterias.isEmpty()) continue
+                allActiveCafeterias.addAll(activeCafeterias)
+
+                var initCafeteria: Cafeteria? = null
+                for (cafeteria in activeCafeterias) {
+                    val initRes = runCatching { fetchReservePageHtmlLocked(config, cafeteria) }
+                    if (initRes.isSuccess) {
+                        initCafeteria = cafeteria
+                        break
+                    } else {
+                        cafeteriaErrors[cafeteria.compositeKey] =
+                            initRes.exceptionOrNull()?.message ?: "خطای نامشخص"
+                    }
+                }
+
+                if (initCafeteria == null) continue
+
+                executeWeekCursorPost(CURRENT_WEEK_URL, initCafeteria)
+                val firstNextHtml = runCatching {
+                    executeWeekCursorPost(NEXT_WEEK_URL, initCafeteria)
+                }.getOrElse { err ->
+                    cafeteriaErrors.putIfAbsent(
+                        initCafeteria.compositeKey,
+                        err.message ?: "خطا در دریافت هفته بعد"
+                    )
+                    null
+                } ?: continue
+
+                allNextWeekResults.add(AutFoodParser.parseWeekHtml(firstNextHtml, initCafeteria))
+                for (cafeteria in activeCafeterias) {
+                    if (cafeteria.compositeKey == initCafeteria.compositeKey) continue
+                    val res = runCatching { fetchReservePageHtmlLocked(config, cafeteria) }
+                    res.fold(
+                        onSuccess = { html ->
+                            allNextWeekResults.add(AutFoodParser.parseWeekHtml(html, cafeteria))
+                        },
+                        onFailure = { err ->
+                            cafeteriaErrors.putIfAbsent(
+                                cafeteria.compositeKey,
+                                err.message ?: "خطا در دریافت"
+                            )
+                        }
+                    )
+                }
             }
 
-            NextWeekFetchResult(activeCafeterias, nextWeekResults, cafeteriaErrors)
+            NextWeekFetchResult(
+                activeCafeterias = allActiveCafeterias.distinctBy { it.compositeKey },
+                nextWeekResults = allNextWeekResults,
+                cafeteriaErrors = cafeteriaErrors
+            )
         }
     }
 

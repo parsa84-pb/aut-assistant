@@ -13,6 +13,9 @@ class AlarmTriggerReceiver : BroadcastReceiver() {
             Schedulers.ACTION_WEDNESDAY_CHECK -> {
                 WednesdayMenuCheckWorker.enqueueNow(context, requireNetwork = true)
             }
+            Schedulers.ACTION_EXECUTE_ONE_TAP -> {
+                AutoReserveOneTapWorker.enqueueNow(context)
+            }
         }
     }
 }

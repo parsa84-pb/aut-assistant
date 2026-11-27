@@ -29,11 +29,12 @@ class WednesdayMenuCheckWorker(
 
         val outcome = outcomeResult.getOrNull()
         if (outcome == null) {
-            // Network or transient error: keep Wednesday 30-min cadence alive
+            // Network or transient error: keep Wednesday cadence alive
             Schedulers.scheduleNextWednesdayAlarm(
                 context = applicationContext,
                 isCurrentCycleCompleted = false,
-                now = ZonedDateTime.now()
+                now = ZonedDateTime.now(),
+                intervalMinutes = prefs.wednesdayCheckIntervalMinutes
             )
             return Result.success()
         }
@@ -55,10 +56,25 @@ class WednesdayMenuCheckWorker(
             )
         }
 
+        val prevOneTapKeys = prefs.pendingOneTapUniqueKeys.toSet()
+        val (autoReport, oneTapCandidates) = runCatching {
+            app.foodRepository.evaluateAndExecuteAutoReserve(includeOneTapInCheck = true)
+        }.getOrElse { null to emptyList() }
+
+        if (autoReport != null && (autoReport.reservedItems.isNotEmpty() || autoReport.skippedOrFailed.isNotEmpty())) {
+            NotificationHelper.showAutoReserveReportNotification(applicationContext, autoReport)
+        }
+
+        val newOneTapKeys = oneTapCandidates.map { it.item.uniqueKey }.toSet()
+        if (oneTapCandidates.isNotEmpty() && newOneTapKeys != prevOneTapKeys) {
+            NotificationHelper.showOneTapAutoReserveNotification(applicationContext, oneTapCandidates)
+        }
+
         Schedulers.scheduleNextWednesdayAlarm(
             context = applicationContext,
             isCurrentCycleCompleted = outcome.allPublished,
-            now = ZonedDateTime.now()
+            now = ZonedDateTime.now(),
+            intervalMinutes = prefs.wednesdayCheckIntervalMinutes
         )
         return Result.success()
     }

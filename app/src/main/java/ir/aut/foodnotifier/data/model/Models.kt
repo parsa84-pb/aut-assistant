@@ -162,3 +162,75 @@ data class ManualEvent(
     val timeText: String = "",
     val description: String = ""
 )
+
+enum class AutoReserveMode(val labelFa: String) {
+    OFF("خاموش"),
+    ONE_TAP("یک‌لمس هوشمند"),
+    FULL_AUTO("تمام‌خودکار با قفل ایمنی")
+}
+
+enum class FoodPriorityStrategy(val labelFa: String) {
+    CAFETERIA_FIRST("اول سلف، بعد غذا"),
+    FOOD_FIRST("اول غذای محبوب، بعد سلف")
+}
+
+enum class AutoFallbackPolicy(val labelFa: String) {
+    ANY_AVAILABLE("اولین غذای موجود"),
+    CHEAPEST("ارزان‌ترین غذای موجود"),
+    SKIP("رزرو نکن")
+}
+
+data class FoodAutoReserveConfig(
+    val mode: AutoReserveMode = AutoReserveMode.OFF,
+    val allowedMeals: Set<String> = setOf("ناهار", "شام"),
+    val allowedDayIndices: Set<Int> = setOf(0, 1, 2, 3, 4), // 0=شنبه .. 4=چهارشنبه
+    val cafeteriaPriorityKeys: List<String> = emptyList(),
+    val priorityStrategy: FoodPriorityStrategy = FoodPriorityStrategy.FOOD_FIRST,
+    val foodKeywordPriority: List<String> = emptyList(),
+    val blockedFoodKeywords: List<String> = emptyList(),
+    val fallbackPolicy: AutoFallbackPolicy = AutoFallbackPolicy.ANY_AVAILABLE,
+    val maxPriceToman: Long = 100_000L,
+    val minRemainingCreditToman: Long = 0L
+)
+
+data class SportAutoReserveRule(
+    val id: String,
+    val facilityCompositeKey: String,
+    val facilityName: String,
+    val facilityType: FacilityType,
+    val allowedDayIndices: Set<Int> = setOf(3), // default سه‌شنبه
+    val sessionPriority: List<String> = emptyList(),
+    val allowAnySessionIfUnlisted: Boolean = false,
+    val maxPriceToman: Long = 500_000L,
+    val enabled: Boolean = true
+)
+
+data class SportAutoReserveConfig(
+    val mode: AutoReserveMode = AutoReserveMode.OFF,
+    val minRemainingCreditToman: Long = 0L,
+    val rules: List<SportAutoReserveRule> = emptyList()
+)
+
+data class AutoReserveCandidate(
+    val item: FoodItem,
+    val reasonFa: String,
+    val ruleKind: String, // "FOOD" or "SPORT"
+    val ruleId: String = ""
+)
+
+data class AutoReservePlanResult(
+    val foodCandidates: List<AutoReserveCandidate> = emptyList(),
+    val sportCandidates: List<AutoReserveCandidate> = emptyList(),
+    val skippedNotes: List<String> = emptyList()
+) {
+    val allCandidates: List<AutoReserveCandidate>
+        get() = foodCandidates + sportCandidates
+}
+
+data class AutoReserveExecutionReport(
+    val executedAtMillis: Long = System.currentTimeMillis(),
+    val reservedItems: List<AutoReserveCandidate> = emptyList(),
+    val oneTapItems: List<AutoReserveCandidate> = emptyList(),
+    val skippedOrFailed: List<String> = emptyList(),
+    val remainingCreditText: String = ""
+)

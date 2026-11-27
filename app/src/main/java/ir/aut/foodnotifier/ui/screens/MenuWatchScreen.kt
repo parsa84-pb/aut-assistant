@@ -2,6 +2,8 @@ package ir.aut.foodnotifier.ui.screens
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -13,42 +15,95 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.FitnessCenter
+import androidx.compose.material.icons.filled.FreeBreakfast
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.NotificationsActive
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Restaurant
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import ir.aut.foodnotifier.data.local.CafeteriaEntity
+import ir.aut.foodnotifier.data.model.AutoFallbackPolicy
+import ir.aut.foodnotifier.data.model.AutoReserveCandidate
+import ir.aut.foodnotifier.data.model.AutoReserveMode
+import ir.aut.foodnotifier.data.model.Cafeteria
 import ir.aut.foodnotifier.data.model.FacilityType
+import ir.aut.foodnotifier.data.model.FoodAutoReserveConfig
+import ir.aut.foodnotifier.data.model.FoodPriorityStrategy
+import ir.aut.foodnotifier.data.model.SportAutoReserveConfig
+import ir.aut.foodnotifier.data.model.SportAutoReserveRule
+import ir.aut.foodnotifier.data.remote.AutoReservePlanner
 import ir.aut.foodnotifier.ui.MainUiState
 import ir.aut.foodnotifier.util.JalaliCalendar
 import ir.aut.foodnotifier.worker.Schedulers
 import java.time.Instant
 import java.time.ZoneId
 import java.time.ZonedDateTime
+import java.util.UUID
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun MenuWatchScreen(
     state: MainUiState,
-    onRunWednesdayCheckNow: () -> Unit
+    onRunWednesdayCheckNow: () -> Unit,
+    onSelectWednesdayInterval: (Int) -> Unit,
+    onUpdateFoodAutoConfig: (FoodAutoReserveConfig) -> Unit,
+    onUpdateSportAutoConfig: (SportAutoReserveConfig) -> Unit,
+    onExecutePlannedCandidates: (List<AutoReserveCandidate>) -> Unit,
+    onClearManualCancellations: () -> Unit
 ) {
-    val activeCafeterias = remember(state.cafeterias, state.excludedFacilityKeys) {
+    var topSection by rememberSaveable { mutableIntStateOf(0) } // 0 = Status & Preview, 1 = Rules
+    var rulesSubTab by rememberSaveable { mutableIntStateOf(0) } // 0 = Food, 1 = Sports, 2 = Breakfast
+    var showRuleDialogFor by remember { mutableStateOf<SportAutoReserveRule?>(null) }
+    var creatingNewSportRule by remember { mutableStateOf(false) }
+
+    val activeDailyCafeterias = remember(state.cafeterias, state.excludedFacilityKeys) {
         state.cafeterias.filter {
             it.facilityType == FacilityType.FOOD.name &&
                 !it.name.contains("مکمل") &&
@@ -56,20 +111,412 @@ fun MenuWatchScreen(
                 it.id.toString() !in state.excludedFacilityKeys
         }
     }
-    val nextTriggerFormatted = remember(state.wednesdayWatcherEnabled, state.lastWednesdayCheckEpochMillis) {
-        if (!state.wednesdayWatcherEnabled) {
-            "غیرفعال"
-        } else {
-            val nextMillis = Schedulers.computeNextWednesdayTriggerMillis(
-                now = ZonedDateTime.now(),
-                isCurrentCycleCompleted = false
-            )
-            val zdt = Instant.ofEpochMilli(nextMillis).atZone(ZoneId.systemDefault())
-            val jalali = JalaliCalendar.toJalali(zdt.toLocalDate())
-            val dayName = JalaliCalendar.dayOfWeekNameFa(zdt.dayOfWeek)
-            val timeStr = String.format("%02d:%02d", zdt.hour, zdt.minute)
-            "$dayName ${jalali.formatSlashPersian()} ساعت ${JalaliCalendar.toPersianDigits(timeStr)}"
+
+    val nextTriggerJalali = remember(state.lastWednesdayCheckEpochMillis, state.wednesdayCheckIntervalMinutes) {
+        val nextMs = Schedulers.computeNextWednesdayTriggerMillis(
+            now = ZonedDateTime.now(),
+            isCurrentCycleCompleted = false,
+            intervalMinutes = state.wednesdayCheckIntervalMinutes
+        )
+        val dt = Instant.ofEpochMilli(nextMs).atZone(ZoneId.systemDefault()).toLocalDateTime()
+        val j = JalaliCalendar.toJalali(dt.toLocalDate())
+        "${j.formatSlashPersian()} ساعت ${
+            JalaliCalendar.toPersianDigits(String.format("%02d:%02d", dt.hour, dt.minute))
+        }"
+    }
+
+    Column(modifier = Modifier.fillMaxSize()) {
+        SingleChoiceSegmentedButtonRow(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 8.dp)
+        ) {
+            SegmentedButton(
+                selected = topSection == 0,
+                onClick = { topSection = 0 },
+                shape = SegmentedButtonDefaults.itemShape(index = 0, count = 2)
+            ) {
+                Text("وضعیت هفته بعد")
+            }
+            SegmentedButton(
+                selected = topSection == 1,
+                onClick = { topSection = 1 },
+                shape = SegmentedButtonDefaults.itemShape(index = 1, count = 2)
+            ) {
+                Text("قوانین رزرو خودکار")
+            }
         }
+
+        if (state.isLoading) {
+            LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+        }
+
+        if (!state.infoMessage.isNullOrBlank()) {
+            Card(
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 14.dp, vertical = 4.dp)
+            ) {
+                Text(
+                    text = state.infoMessage,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSecondaryContainer,
+                    modifier = Modifier.padding(10.dp)
+                )
+            }
+        }
+
+        if (!state.errorMessage.isNullOrBlank()) {
+            Card(
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 14.dp, vertical = 4.dp)
+            ) {
+                Text(
+                    text = state.errorMessage,
+                    color = MaterialTheme.colorScheme.onErrorContainer,
+                    style = MaterialTheme.typography.bodySmall,
+                    modifier = Modifier.padding(10.dp)
+                )
+            }
+        }
+
+        if (topSection == 0) {
+            LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(14.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                item {
+                    Card(
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
+                        shape = RoundedCornerShape(18.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(modifier = Modifier.padding(16.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Icon(
+                                    Icons.Default.NotificationsActive,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onPrimaryContainer
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(
+                                    text = "پایش خودکار چهارشنبه‌ها و رزرو سریع",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer
+                                )
+                            }
+                            Spacer(modifier = Modifier.height(8.dp))
+                            Text(
+                                text = "بررسی بعدی برنامه‌ریزی‌شده: $nextTriggerJalali",
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer
+                            )
+                            Spacer(modifier = Modifier.height(6.dp))
+                            Text(
+                                text = "فاصلهٔ بررسی خودکار در روز چهارشنبه:",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer
+                            )
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                modifier = Modifier.padding(top = 4.dp)
+                            ) {
+                                listOf(10, 15, 30).forEach { mins ->
+                                    FilterChip(
+                                        selected = state.wednesdayCheckIntervalMinutes == mins,
+                                        onClick = { onSelectWednesdayInterval(mins) },
+                                        label = {
+                                            Text("هر ${JalaliCalendar.toPersianDigits(mins.toString())} دقیقه")
+                                        }
+                                    )
+                                }
+                            }
+                            if (state.lastWednesdayStatusText.isNotBlank()) {
+                                Spacer(modifier = Modifier.height(6.dp))
+                                Text(
+                                    text = "آخرین نتیجه: ${state.lastWednesdayStatusText}",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer
+                                )
+                            }
+                            if (state.lastAutoReserveReportText.isNotBlank()) {
+                                Spacer(modifier = Modifier.height(4.dp))
+                                Text(
+                                    text = "آخرین رزرو خودکار: ${state.lastAutoReserveReportText}",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer
+                                )
+                            }
+                            Spacer(modifier = Modifier.height(10.dp))
+                            Button(
+                                onClick = onRunWednesdayCheckNow,
+                                enabled = !state.isLoading,
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Icon(Icons.Default.Search, contentDescription = null)
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text("بررسی فوری هفته بعد و اجرای رزرو خودکار")
+                            }
+                        }
+                    }
+                }
+
+                item {
+                    val isPreviewOnly = state.foodAutoConfig.mode == AutoReserveMode.OFF &&
+                        state.sportAutoConfig.mode == AutoReserveMode.OFF
+                    val planToShow = if (isPreviewOnly) state.dryRunAutoPlan else state.activeAutoPlan
+                    val candidates = planToShow.allCandidates
+
+                    Card(shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth()) {
+                        Column(modifier = Modifier.padding(14.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Icon(
+                                    Icons.Default.AutoAwesome,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(
+                                    text = if (isPreviewOnly) {
+                                        "پیش‌نمایش قوانین روی هفته موجود (Dry Run)"
+                                    } else {
+                                        "سبد پیشنهادی آمادهٔ رزرو (${JalaliCalendar.toPersianDigits(candidates.size.toString())} مورد)"
+                                    },
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Text(
+                                text = "غذا: ${state.foodAutoConfig.mode.labelFa}  |  باشگاه/استخر: ${state.sportAutoConfig.mode.labelFa}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                            Spacer(modifier = Modifier.height(8.dp))
+
+                            if (candidates.isEmpty()) {
+                                Text(
+                                    text = "فعلاً مورد جدیدی بر اساس قوانین شما برای رزرو وجود ندارد (یا قبلاً رزرو شده‌اند / برنامه هفته بعد هنوز منتشر نشده است).",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            } else {
+                                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    candidates.forEach { cand ->
+                                        Surface(
+                                            shape = RoundedCornerShape(12.dp),
+                                            color = MaterialTheme.colorScheme.surfaceVariant,
+                                            modifier = Modifier.fillMaxWidth()
+                                        ) {
+                                            Column(modifier = Modifier.padding(10.dp)) {
+                                                Text(
+                                                    text = "${JalaliCalendar.toPersianDigits(cand.item.jalaliDate)} (${cand.item.dayOfWeekFa}) • ${cand.item.mealName}",
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = MaterialTheme.colorScheme.primary
+                                                )
+                                                Text(
+                                                    text = "${cand.item.name} — ${cand.item.cafeteriaName} (${cand.item.priceFormatted})",
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    fontWeight = FontWeight.SemiBold
+                                                )
+                                                Text(
+                                                    text = cand.reasonFa,
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                                Spacer(modifier = Modifier.height(10.dp))
+                                Button(
+                                    onClick = { onExecutePlannedCandidates(candidates) },
+                                    enabled = !state.isLoading,
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Icon(Icons.Default.PlayArrow, contentDescription = null)
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text(
+                                        "رزرو یک‌لمس موارد پیشنهادی (${JalaliCalendar.toPersianDigits(candidates.size.toString())} مورد)"
+                                    )
+                                }
+                            }
+
+                            if (planToShow.skippedNotes.isNotEmpty()) {
+                                Spacer(modifier = Modifier.height(8.dp))
+                                Text(
+                                    text = planToShow.skippedNotes.joinToString("\n") { "• $it" },
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                    }
+                }
+
+                item {
+                    Text(
+                        text = "وضعیت هفته بعد سلف‌های فعال (${JalaliCalendar.toPersianDigits(activeDailyCafeterias.size.toString())} سلف)",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+
+                items(activeDailyCafeterias, key = { it.compositeKey }) { cafeteria ->
+                    CafeteriaStatusCard(cafeteria)
+                }
+            }
+        } else {
+            val showBreakfastTab = state.isDormAccount
+            val effectiveRulesTab = if (!showBreakfastTab && rulesSubTab == 2) 0 else rulesSubTab
+
+            Column(modifier = Modifier.fillMaxSize()) {
+                FlowRow(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 14.dp, vertical = 4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    FilterChip(
+                        selected = effectiveRulesTab == 0,
+                        onClick = { rulesSubTab = 0 },
+                        leadingIcon = {
+                            Icon(Icons.Default.Restaurant, contentDescription = null, modifier = Modifier.size(16.dp))
+                        },
+                        label = { Text("لیست غذا") }
+                    )
+                    FilterChip(
+                        selected = effectiveRulesTab == 1,
+                        onClick = { rulesSubTab = 1 },
+                        leadingIcon = {
+                            Icon(Icons.Default.FitnessCenter, contentDescription = null, modifier = Modifier.size(16.dp))
+                        },
+                        label = { Text("باشگاه / استخر") }
+                    )
+                    if (showBreakfastTab) {
+                        FilterChip(
+                            selected = effectiveRulesTab == 2,
+                            onClick = { rulesSubTab = 2 },
+                            leadingIcon = {
+                                Icon(Icons.Default.FreeBreakfast, contentDescription = null, modifier = Modifier.size(16.dp))
+                            },
+                            label = { Text("صبحانه (خوابگاهی)") }
+                        )
+                    }
+                }
+
+                if (state.manualCancelledCount > 0) {
+                    Surface(
+                        color = MaterialTheme.colorScheme.surfaceVariant,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp, vertical = 4.dp),
+                        shape = RoundedCornerShape(12.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text(
+                                text = "${JalaliCalendar.toPersianDigits(state.manualCancelledCount.toString())} مورد به‌خاطر لغو دستی قفل شده‌اند",
+                                style = MaterialTheme.typography.labelSmall,
+                                modifier = Modifier.weight(1f)
+                            )
+                            TextButton(onClick = onClearManualCancellations) {
+                                Text("بازنشانی قفل")
+                            }
+                        }
+                    }
+                }
+
+                when (effectiveRulesTab) {
+                    0 -> FoodAutoReserveSection(
+                        state = state,
+                        config = state.foodAutoConfig,
+                        onUpdate = onUpdateFoodAutoConfig
+                    )
+                    1 -> SportAutoReserveSection(
+                        state = state,
+                        config = state.sportAutoConfig,
+                        onUpdate = onUpdateSportAutoConfig,
+                        onAddRule = { creatingNewSportRule = true },
+                        onEditRule = { rule -> showRuleDialogFor = rule }
+                    )
+                    else -> BreakfastPlaceholderSection()
+                }
+            }
+        }
+    }
+
+    if (creatingNewSportRule || showRuleDialogFor != null) {
+        val editing = showRuleDialogFor
+        SportRuleEditorDialog(
+            initialRule = editing,
+            cafeterias = state.cafeterias,
+            allFoods = state.allFoods,
+            onDismiss = {
+                creatingNewSportRule = false
+                showRuleDialogFor = null
+            },
+            onSave = { savedRule ->
+                val current = state.sportAutoConfig.rules.toMutableList()
+                val idx = current.indexOfFirst { it.id == savedRule.id }
+                if (idx >= 0) current[idx] = savedRule else current.add(savedRule)
+                onUpdateSportAutoConfig(state.sportAutoConfig.copy(rules = current))
+                creatingNewSportRule = false
+                showRuleDialogFor = null
+            }
+        )
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun FoodAutoReserveSection(
+    state: MainUiState,
+    config: FoodAutoReserveConfig,
+    onUpdate: (FoodAutoReserveConfig) -> Unit
+) {
+    val allFoodCafeterias = remember(state.cafeterias, state.excludedFacilityKeys) {
+        state.cafeterias.filter {
+            it.facilityType == FacilityType.FOOD.name &&
+                it.compositeKey !in state.excludedFacilityKeys &&
+                it.id.toString() !in state.excludedFacilityKeys
+        }
+    }
+    val domainFoodCafs = remember(allFoodCafeterias) {
+        allFoodCafeterias.map {
+            Cafeteria(
+                id = it.id,
+                name = it.name,
+                personGroupId = it.personGroupId,
+                facilityType = FacilityType.FOOD
+            )
+        }
+    }
+    val selectedKeys = remember(config, domainFoodCafs) {
+        AutoReservePlanner.resolveEffectiveFoodPriority(config, domainFoodCafs)
+    }
+
+    var keywordInput by remember { mutableStateOf("") }
+    var blockedInput by remember { mutableStateOf("") }
+    var maxPriceInput by remember(config.maxPriceToman) {
+        mutableStateOf(config.maxPriceToman.toString())
+    }
+    var minCreditInput by remember(config.minRemainingCreditToman) {
+        mutableStateOf(
+            if (config.minRemainingCreditToman == Long.MIN_VALUE) "" else config.minRemainingCreditToman.toString()
+        )
     }
 
     LazyColumn(
@@ -78,110 +525,701 @@ fun MenuWatchScreen(
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         item {
-            Card(
-                shape = RoundedCornerShape(18.dp),
-                colors = CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.6f)
-                ),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Column(modifier = Modifier.padding(16.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(
-                            imageVector = Icons.Default.NotificationsActive,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(
-                            text = "پایش خودکار چهارشنبه (هر ۳۰ دقیقه از ۱۰ صبح)",
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
+            Card(shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.padding(14.dp)) {
+                    Text("حالت اجرای رزرو خودکار غذا", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                     Spacer(modifier = Modifier.height(8.dp))
-                    Text(
-                        text = "اپ هر چهارشنبه از ساعت ۱۰:۰۰ صبح به صورت پیوسته هر ۳۰ دقیقه تمام سلف‌های ${state.gender.labelFa} را چک می‌کند و به محض انتشار لیست غذای هفته بعد هر سلف، همان لحظه نوتیفیکیشن می‌دهد تا زمانی که همه سلف‌ها منتشر شوند.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onPrimaryContainer
-                    )
-                    Spacer(modifier = Modifier.height(10.dp))
-                    Text(
-                        text = "بررسی بعدی: $nextTriggerFormatted",
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                    if (state.lastWednesdayStatusText.isNotBlank()) {
-                        Spacer(modifier = Modifier.height(4.dp))
-                        Text(
-                            text = "آخرین وضعیت: ${state.lastWednesdayStatusText}",
-                            style = MaterialTheme.typography.bodySmall
-                        )
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        AutoReserveMode.entries.forEach { mode ->
+                            FilterChip(
+                                selected = config.mode == mode,
+                                onClick = { onUpdate(config.copy(mode = mode)) },
+                                label = { Text(mode.labelFa) }
+                            )
+                        }
                     }
-                    Spacer(modifier = Modifier.height(12.dp))
-                    Button(
-                        onClick = onRunWednesdayCheckNow,
-                        enabled = !state.isLoading,
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(12.dp)
-                    ) {
-                        Icon(Icons.Default.Search, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text("بررسی منوی هفته بعد همین الان")
-                    }
-                }
-            }
-        }
-
-        if (state.isLoading) {
-            item { LinearProgressIndicator(modifier = Modifier.fillMaxWidth()) }
-        }
-
-        if (!state.infoMessage.isNullOrBlank()) {
-            item {
-                Surface(
-                    color = MaterialTheme.colorScheme.secondaryContainer,
-                    shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
+                    Spacer(modifier = Modifier.height(6.dp))
                     Text(
-                        text = state.infoMessage,
-                        color = MaterialTheme.colorScheme.onSecondaryContainer,
+                        text = when (config.mode) {
+                            AutoReserveMode.OFF -> "فعلاً غیرفعال است؛ قوانین شما ذخیره می‌شوند و می‌توانید در تب قبل Dry Run بگیرید."
+                            AutoReserveMode.ONE_TAP -> "به محض انتشار هفته بعد، سبد پیشنهادی غذا آماده و با نوتیفیکیشن یک‌لمس اطلاع داده می‌شود."
+                            AutoReserveMode.FULL_AUTO -> "به محض انتشار هفته بعد، غذاهای مطابق اولویت با رعایت سقف قیمت خودکار رزرو می‌شوند."
+                        },
                         style = MaterialTheme.typography.bodySmall,
-                        modifier = Modifier.padding(12.dp)
-                    )
-                }
-            }
-        }
-        if (!state.errorMessage.isNullOrBlank()) {
-            item {
-                Surface(
-                    color = MaterialTheme.colorScheme.errorContainer,
-                    shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Text(
-                        text = state.errorMessage,
-                        color = MaterialTheme.colorScheme.onErrorContainer,
-                        style = MaterialTheme.typography.bodySmall,
-                        modifier = Modifier.padding(12.dp)
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
             }
         }
 
         item {
-            Text(
-                text = "وضعیت هفته بعد سلف‌های فعال (${JalaliCalendar.toPersianDigits(activeCafeterias.size.toString())} سلف)",
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.Bold
-            )
+            Card(shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.padding(14.dp)) {
+                    Text("وعده‌ها و روزهای هفته مجاز", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        listOf("ناهار", "شام").forEach { meal ->
+                            val selected = meal in config.allowedMeals
+                            FilterChip(
+                                selected = selected,
+                                onClick = {
+                                    val updated = if (selected) config.allowedMeals - meal else config.allowedMeals + meal
+                                    onUpdate(config.copy(allowedMeals = updated))
+                                },
+                                label = { Text(meal) }
+                            )
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(8.dp))
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        JalaliCalendar.FULL_WEEKDAYS_FA.forEachIndexed { idx, label ->
+                            val selected = idx in config.allowedDayIndices
+                            FilterChip(
+                                selected = selected,
+                                onClick = {
+                                    val updated = if (selected) config.allowedDayIndices - idx else config.allowedDayIndices + idx
+                                    onUpdate(config.copy(allowedDayIndices = updated))
+                                },
+                                label = { Text(label) }
+                            )
+                        }
+                    }
+                }
+            }
         }
 
-        items(activeCafeterias, key = { it.compositeKey }) { cafeteria ->
-            CafeteriaStatusCard(cafeteria)
+        item {
+            Card(shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.padding(14.dp)) {
+                    Text("ترتیب اولویت سلف‌ها", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                    Text(
+                        text = "فقط سلف‌های تیک‌خورده در رزرو خودکار بررسی می‌شوند. سلف‌های «غذای مکمل» به‌صورت پیش‌فرض خاموشند.",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+
+                    val orderedCafs = buildList {
+                        selectedKeys.forEach { k ->
+                            allFoodCafeterias.find { it.compositeKey == k }?.let { add(it) }
+                        }
+                        allFoodCafeterias.filter { it.compositeKey !in selectedKeys }.forEach { add(it) }
+                    }
+
+                    orderedCafs.forEach { caf ->
+                        val activeIdx = selectedKeys.indexOf(caf.compositeKey)
+                        val checked = activeIdx >= 0
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Checkbox(
+                                checked = checked,
+                                onCheckedChange = { isChecked ->
+                                    val mutable = selectedKeys.toMutableList()
+                                    if (isChecked) {
+                                        if (caf.compositeKey !in mutable) mutable.add(caf.compositeKey)
+                                    } else {
+                                        mutable.remove(caf.compositeKey)
+                                    }
+                                    onUpdate(config.copy(cafeteriaPriorityKeys = mutable))
+                                }
+                            )
+                            Text(
+                                text = if (checked) {
+                                    "${JalaliCalendar.toPersianDigits((activeIdx + 1).toString())}. ${caf.name}"
+                                } else {
+                                    caf.name
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                modifier = Modifier.weight(1f)
+                            )
+                            if (checked) {
+                                IconButton(
+                                    onClick = {
+                                        if (activeIdx > 0) {
+                                            val mutable = selectedKeys.toMutableList()
+                                            val tmp = mutable[activeIdx - 1]
+                                            mutable[activeIdx - 1] = mutable[activeIdx]
+                                            mutable[activeIdx] = tmp
+                                            onUpdate(config.copy(cafeteriaPriorityKeys = mutable))
+                                        }
+                                    },
+                                    enabled = activeIdx > 0
+                                ) {
+                                    Icon(Icons.Default.KeyboardArrowUp, contentDescription = "بالا")
+                                }
+                                IconButton(
+                                    onClick = {
+                                        if (activeIdx < selectedKeys.lastIndex) {
+                                            val mutable = selectedKeys.toMutableList()
+                                            val tmp = mutable[activeIdx + 1]
+                                            mutable[activeIdx + 1] = mutable[activeIdx]
+                                            mutable[activeIdx] = tmp
+                                            onUpdate(config.copy(cafeteriaPriorityKeys = mutable))
+                                        }
+                                    },
+                                    enabled = activeIdx < selectedKeys.lastIndex
+                                ) {
+                                    Icon(Icons.Default.KeyboardArrowDown, contentDescription = "پایین")
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        item {
+            Card(shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.padding(14.dp)) {
+                    Text("اولویت نام غذاها و خط قرمز", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                    Spacer(modifier = Modifier.height(6.dp))
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FoodPriorityStrategy.entries.forEach { st ->
+                            FilterChip(
+                                selected = config.priorityStrategy == st,
+                                onClick = { onUpdate(config.copy(priorityStrategy = st)) },
+                                label = { Text(st.labelFa) }
+                            )
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        OutlinedTextField(
+                            value = keywordInput,
+                            onValueChange = { keywordInput = it },
+                            label = { Text("کلمه اولویت غذا (مثلاً کباب)") },
+                            singleLine = true,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        IconButton(
+                            onClick = {
+                                val kw = keywordInput.trim()
+                                if (kw.isNotEmpty() && kw !in config.foodKeywordPriority) {
+                                    onUpdate(config.copy(foodKeywordPriority = config.foodKeywordPriority + kw))
+                                    keywordInput = ""
+                                }
+                            }
+                        ) {
+                            Icon(Icons.Default.Add, contentDescription = "افزودن")
+                        }
+                    }
+                    if (config.foodKeywordPriority.isNotEmpty()) {
+                        Spacer(modifier = Modifier.height(6.dp))
+                        config.foodKeywordPriority.forEachIndexed { idx, kw ->
+                            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                                Text(
+                                    text = "${JalaliCalendar.toPersianDigits((idx + 1).toString())}. $kw",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                IconButton(
+                                    onClick = {
+                                        if (idx > 0) {
+                                            val list = config.foodKeywordPriority.toMutableList()
+                                            val t = list[idx - 1]; list[idx - 1] = list[idx]; list[idx] = t
+                                            onUpdate(config.copy(foodKeywordPriority = list))
+                                        }
+                                    },
+                                    enabled = idx > 0
+                                ) { Icon(Icons.Default.KeyboardArrowUp, contentDescription = "بالا") }
+                                IconButton(
+                                    onClick = {
+                                        if (idx < config.foodKeywordPriority.lastIndex) {
+                                            val list = config.foodKeywordPriority.toMutableList()
+                                            val t = list[idx + 1]; list[idx + 1] = list[idx]; list[idx] = t
+                                            onUpdate(config.copy(foodKeywordPriority = list))
+                                        }
+                                    },
+                                    enabled = idx < config.foodKeywordPriority.lastIndex
+                                ) { Icon(Icons.Default.KeyboardArrowDown, contentDescription = "پایین") }
+                                IconButton(
+                                    onClick = {
+                                        onUpdate(config.copy(foodKeywordPriority = config.foodKeywordPriority - kw))
+                                    }
+                                ) { Icon(Icons.Default.Close, contentDescription = "حذف") }
+                            }
+                        }
+                    }
+
+                    HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        OutlinedTextField(
+                            value = blockedInput,
+                            onValueChange = { blockedInput = it },
+                            label = { Text("غذاهای خط قرمز (هرگز نگیر)") },
+                            singleLine = true,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        IconButton(
+                            onClick = {
+                                val kw = blockedInput.trim()
+                                if (kw.isNotEmpty() && kw !in config.blockedFoodKeywords) {
+                                    onUpdate(config.copy(blockedFoodKeywords = config.blockedFoodKeywords + kw))
+                                    blockedInput = ""
+                                }
+                            }
+                        ) { Icon(Icons.Default.Add, contentDescription = "افزودن خط قرمز") }
+                    }
+                    if (config.blockedFoodKeywords.isNotEmpty()) {
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            modifier = Modifier.padding(top = 6.dp)
+                        ) {
+                            config.blockedFoodKeywords.forEach { kw ->
+                                FilterChip(
+                                    selected = true,
+                                    onClick = {
+                                        onUpdate(config.copy(blockedFoodKeywords = config.blockedFoodKeywords - kw))
+                                    },
+                                    trailingIcon = {
+                                        Icon(Icons.Default.Close, contentDescription = "حذف", modifier = Modifier.size(14.dp))
+                                    },
+                                    label = { Text(kw) }
+                                )
+                            }
+                        }
+                    }
+
+                    HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
+                    Text("اگر غذای محبوب موجود نبود:", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.padding(top = 4.dp)
+                    ) {
+                        AutoFallbackPolicy.entries.forEach { pol ->
+                            FilterChip(
+                                selected = config.fallbackPolicy == pol,
+                                onClick = { onUpdate(config.copy(fallbackPolicy = pol)) },
+                                label = { Text(pol.labelFa) }
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        item {
+            Card(shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.padding(14.dp)) {
+                    Text("قفل ایمنی مالی غذا", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                    Spacer(modifier = Modifier.height(8.dp))
+                    OutlinedTextField(
+                        value = maxPriceInput,
+                        onValueChange = { txt ->
+                            maxPriceInput = txt.filter { it.isDigit() }
+                            maxPriceInput.toLongOrNull()?.let { v ->
+                                onUpdate(config.copy(maxPriceToman = v))
+                            }
+                        },
+                        label = { Text("حداکثر قیمت مجاز هر وعده (تومان)") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+                    OutlinedTextField(
+                        value = minCreditInput,
+                        onValueChange = { txt ->
+                            val clean = txt.filterIndexed { i, ch -> ch.isDigit() || (i == 0 && ch == '-') }
+                            minCreditInput = clean
+                            val parsed = if (clean.isBlank() || clean == "-") Long.MIN_VALUE else clean.toLongOrNull()
+                            if (parsed != null) {
+                                onUpdate(config.copy(minRemainingCreditToman = parsed))
+                            }
+                        },
+                        label = { Text("حداقل اعتبار باقی‌مانده (اختیاری - تومان)") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            }
         }
     }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun SportAutoReserveSection(
+    state: MainUiState,
+    config: SportAutoReserveConfig,
+    onUpdate: (SportAutoReserveConfig) -> Unit,
+    onAddRule: () -> Unit,
+    onEditRule: (SportAutoReserveRule) -> Unit
+) {
+    var minCreditInput by remember(config.minRemainingCreditToman) {
+        mutableStateOf(
+            if (config.minRemainingCreditToman == Long.MIN_VALUE) "" else config.minRemainingCreditToman.toString()
+        )
+    }
+
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(14.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        item {
+            Card(shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.padding(14.dp)) {
+                    Text("حالت اجرای رزرو خودکار باشگاه / استخر", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                    Spacer(modifier = Modifier.height(8.dp))
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        AutoReserveMode.entries.forEach { mode ->
+                            FilterChip(
+                                selected = config.mode == mode,
+                                onClick = { onUpdate(config.copy(mode = mode)) },
+                                label = { Text(mode.labelFa) }
+                            )
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(8.dp))
+                    OutlinedTextField(
+                        value = minCreditInput,
+                        onValueChange = { txt ->
+                            val clean = txt.filterIndexed { i, ch -> ch.isDigit() || (i == 0 && ch == '-') }
+                            minCreditInput = clean
+                            val parsed = if (clean.isBlank() || clean == "-") Long.MIN_VALUE else clean.toLongOrNull()
+                            if (parsed != null) {
+                                onUpdate(config.copy(minRemainingCreditToman = parsed))
+                            }
+                        },
+                        label = { Text("حداقل اعتبار باقی‌مانده (اختیاری - تومان)") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Button(onClick = onAddRule, modifier = Modifier.fillMaxWidth()) {
+                        Icon(Icons.Default.Add, contentDescription = null)
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("افزودن قانون باشگاه / استخر")
+                    }
+                }
+            }
+        }
+
+        if (config.rules.isEmpty()) {
+            item {
+                Card(shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth()) {
+                    Text(
+                        text = "هنوز قانونی برای باشگاه یا استخر ثبت نشده است. با دکمه بالا می‌توانید مثلاً برای «سه‌شنبه‌ها - بدنسازی - سانس دلخواه» قانون اضافه کنید.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(16.dp)
+                    )
+                }
+            }
+        }
+
+        items(config.rules, key = { it.id }) { rule ->
+            Card(shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.padding(14.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(rule.facilityName, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                            val daysText = rule.allowedDayIndices.sorted()
+                                .mapNotNull { JalaliCalendar.FULL_WEEKDAYS_FA.getOrNull(it) }
+                                .joinToString("، ")
+                            Text(
+                                text = "روزها: ${daysText.ifBlank { "نامشخص" }}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                        Switch(
+                            checked = rule.enabled,
+                            onCheckedChange = { checked ->
+                                val next = config.rules.map {
+                                    if (it.id == rule.id) it.copy(enabled = checked) else it
+                                }
+                                onUpdate(config.copy(rules = next))
+                            }
+                        )
+                    }
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        text = if (rule.sessionPriority.isEmpty()) {
+                            "سانس: اولین سانس آزاد"
+                        } else {
+                            "اولویت سانس: " + rule.sessionPriority.joinToString(" ← ") +
+                                if (rule.allowAnySessionIfUnlisted) " (یا هر سانس آزاد)" else " (فقط سانس‌های لیست)"
+                        },
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                    Text(
+                        text = "سقف قیمت: ${JalaliCalendar.toPersianDigits(String.format("%,d", rule.maxPriceToman))} تومان",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Row(horizontalArrangement = Arrangement.End, modifier = Modifier.fillMaxWidth()) {
+                        TextButton(onClick = { onEditRule(rule) }) {
+                            Icon(Icons.Default.Edit, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text("ویرایش")
+                        }
+                        TextButton(
+                            onClick = {
+                                onUpdate(config.copy(rules = config.rules.filterNot { it.id == rule.id }))
+                            }
+                        ) {
+                            Icon(Icons.Default.Delete, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text("حذف")
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun BreakfastPlaceholderSection() {
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(14.dp)
+    ) {
+        item {
+            Card(
+                shape = RoundedCornerShape(16.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(modifier = Modifier.padding(16.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            Icons.Default.FreeBreakfast,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSecondaryContainer
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = "لیست رزرو خودکار صبحانه (ویژه خوابگاهی‌ها)",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSecondaryContainer
+                        )
+                    }
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Text(
+                        text = "این بخش به‌صورت اختصاصی برای اکانت‌های خوابگاهی (فروشگاه صبحانه دیلی مارکت و صبحانه خوابگاه) در نظر گرفته شده و پس از نهایی شدن ساختار دقیق آیتم‌های صبحانه، در به‌روزرسانی بعدی فعال خواهد شد.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSecondaryContainer
+                    )
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun SportRuleEditorDialog(
+    initialRule: SportAutoReserveRule?,
+    cafeterias: List<CafeteriaEntity>,
+    allFoods: List<ir.aut.foodnotifier.data.model.FoodItem>,
+    onDismiss: () -> Unit,
+    onSave: (SportAutoReserveRule) -> Unit
+) {
+    val sportFacilities = remember(cafeterias) {
+        cafeterias.filter { it.facilityType != FacilityType.FOOD.name }
+    }
+    var selectedFacKey by remember {
+        mutableStateOf(
+            initialRule?.facilityCompositeKey ?: sportFacilities.firstOrNull()?.compositeKey.orEmpty()
+        )
+    }
+    var selectedDays by remember {
+        mutableStateOf(initialRule?.allowedDayIndices ?: setOf(3))
+    }
+    var sessionPriority by remember {
+        mutableStateOf(initialRule?.sessionPriority ?: emptyList())
+    }
+    var customSession by remember { mutableStateOf("") }
+    var allowAny by remember { mutableStateOf(initialRule?.allowAnySessionIfUnlisted ?: false) }
+    var maxPriceText by remember {
+        mutableStateOf((initialRule?.maxPriceToman ?: 500_000L).toString())
+    }
+
+    val discoveredSessions = remember(selectedFacKey, allFoods) {
+        allFoods.filter {
+            it.facilityType != FacilityType.FOOD &&
+                "${it.personGroupId}_${it.cafeteriaId}" == selectedFacKey
+        }.map { AutoReservePlanner.normalizedSessionLabel(it) }
+            .filter { it.isNotBlank() }
+            .distinct()
+    }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Text(
+                text = if (initialRule == null) "افزودن قانون باشگاه / استخر" else "ویرایش قانون ورزشی",
+                fontWeight = FontWeight.Bold
+            )
+        },
+        text = {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                if (sportFacilities.isEmpty()) {
+                    Text(
+                        text = "هنوز هیچ سالن ورزشی یا استخری برای اکانت شما همگام‌سازی نشده است.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error
+                    )
+                } else {
+                    Text("مجموعه ورزشی:", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        sportFacilities.forEach { fac ->
+                            FilterChip(
+                                selected = selectedFacKey == fac.compositeKey,
+                                onClick = { selectedFacKey = fac.compositeKey },
+                                label = { Text(fac.name) }
+                            )
+                        }
+                    }
+
+                    Text("روزهای هفته:", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        JalaliCalendar.FULL_WEEKDAYS_FA.forEachIndexed { idx, label ->
+                            val sel = idx in selectedDays
+                            FilterChip(
+                                selected = sel,
+                                onClick = {
+                                    selectedDays = if (sel) selectedDays - idx else selectedDays + idx
+                                },
+                                label = { Text(label) }
+                            )
+                        }
+                    }
+
+                    if (discoveredSessions.isNotEmpty()) {
+                        Text(
+                            text = "سانس‌های موجود در برنامه (لمس برای افزودن به اولویت):",
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            discoveredSessions.forEach { sess ->
+                                val already = sess in sessionPriority
+                                FilterChip(
+                                    selected = already,
+                                    onClick = {
+                                        sessionPriority = if (already) {
+                                            sessionPriority - sess
+                                        } else {
+                                            sessionPriority + sess
+                                        }
+                                    },
+                                    label = { Text(sess) }
+                                )
+                            }
+                        }
+                    }
+
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        OutlinedTextField(
+                            value = customSession,
+                            onValueChange = { customSession = it },
+                            label = { Text("یا متن/ساعت سانس (مثلاً 15:00)") },
+                            singleLine = true,
+                            modifier = Modifier.weight(1f)
+                        )
+                        IconButton(
+                            onClick = {
+                                val s = customSession.trim()
+                                if (s.isNotEmpty() && s !in sessionPriority) {
+                                    sessionPriority = sessionPriority + s
+                                    customSession = ""
+                                }
+                            }
+                        ) { Icon(Icons.Default.Add, contentDescription = "افزودن سانس") }
+                    }
+
+                    if (sessionPriority.isNotEmpty()) {
+                        sessionPriority.forEachIndexed { idx, sess ->
+                            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                                Text(
+                                    text = "${JalaliCalendar.toPersianDigits((idx + 1).toString())}. $sess",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                IconButton(
+                                    onClick = {
+                                        if (idx > 0) {
+                                            val l = sessionPriority.toMutableList()
+                                            val t = l[idx - 1]; l[idx - 1] = l[idx]; l[idx] = t
+                                            sessionPriority = l
+                                        }
+                                    },
+                                    enabled = idx > 0
+                                ) { Icon(Icons.Default.KeyboardArrowUp, contentDescription = "بالا") }
+                                IconButton(
+                                    onClick = { sessionPriority = sessionPriority - sess }
+                                ) { Icon(Icons.Default.Close, contentDescription = "حذف") }
+                            }
+                        }
+                    }
+
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(checked = allowAny, onCheckedChange = { allowAny = it })
+                        Text(
+                            text = "اگر هیچ‌کدام از سانس‌های بالا باز نبود، اولین سانس آزاد رزرو شود",
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                    }
+
+                    OutlinedTextField(
+                        value = maxPriceText,
+                        onValueChange = { maxPriceText = it.filter { ch -> ch.isDigit() } },
+                        label = { Text("حداکثر قیمت مجاز (تومان)") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            val chosenFac = sportFacilities.find { it.compositeKey == selectedFacKey }
+            Button(
+                onClick = {
+                    if (chosenFac != null && selectedDays.isNotEmpty()) {
+                        onSave(
+                            SportAutoReserveRule(
+                                id = initialRule?.id ?: UUID.randomUUID().toString(),
+                                facilityCompositeKey = chosenFac.compositeKey,
+                                facilityName = chosenFac.name,
+                                facilityType = runCatching { FacilityType.valueOf(chosenFac.facilityType) }
+                                    .getOrDefault(FacilityType.GYM),
+                                allowedDayIndices = selectedDays,
+                                sessionPriority = sessionPriority,
+                                allowAnySessionIfUnlisted = allowAny,
+                                maxPriceToman = maxPriceText.toLongOrNull() ?: 500_000L,
+                                enabled = initialRule?.enabled ?: true
+                            )
+                        )
+                    }
+                },
+                enabled = chosenFac != null && selectedDays.isNotEmpty()
+            ) {
+                Text("ذخیره قانون")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("انصراف")
+            }
+        }
+    )
 }
 
 @Composable

@@ -19,7 +19,9 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.HelpOutline
 import androidx.compose.material.icons.automirrored.filled.Logout
+import androidx.compose.material.icons.filled.NewReleases
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.School
 import androidx.compose.material.icons.filled.SystemUpdate
@@ -63,6 +65,8 @@ fun SettingsScreen(
     onToggleCoursesSync: (Boolean) -> Unit,
     onRescanCoursesPdfs: () -> Unit,
     onCheckForUpdates: () -> Unit,
+    onOpenGuide: () -> Unit,
+    onOpenChangelog: () -> Unit,
     onLogout: () -> Unit
 ) {
     LazyColumn(
@@ -70,6 +74,46 @@ fun SettingsScreen(
         contentPadding = PaddingValues(14.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
+        item {
+            Card(shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.padding(14.dp)) {
+                    Text(
+                        text = "راهنما و تغییرات نسخه",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Text(
+                        text = "توضیح کامل کارکرد تقویم، قوانین رزرو خودکار غذا و باشگاه/استخر، باتری گوشی و تغییرات نسخهٔ فعلی.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        OutlinedButton(
+                            onClick = onOpenGuide,
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Icon(Icons.AutoMirrored.Filled.HelpOutline, contentDescription = null)
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("راهنمای کامل")
+                        }
+                        OutlinedButton(
+                            onClick = onOpenChangelog,
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Icon(Icons.Default.NewReleases, contentDescription = null)
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("تغییرات جدید")
+                        }
+                    }
+                }
+            }
+        }
+
         item {
             Card(shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth()) {
                 Column(modifier = Modifier.padding(14.dp)) {

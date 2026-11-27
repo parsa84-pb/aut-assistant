@@ -130,6 +130,30 @@ object JalaliCalendar {
         return "${toPersianDigits(formatted)} ریال"
     }
 
+    /**
+     * Parses a credit string like "1,200,000 ریال" or "-520,000 ریال" into signed Rial.
+     */
+    fun parseSignedRial(text: String): Long? {
+        val ascii = toAsciiDigits(text)
+            .replace(",", "")
+            .replace("٬", "")
+            .trim()
+        if (ascii.isBlank()) return null
+        val isNegative = ascii.contains("-")
+        val digits = ascii.filter { it.isDigit() }
+        val absVal = digits.toLongOrNull() ?: return null
+        return if (isNegative) -absVal else absVal
+    }
+
+    fun dayOfWeekIndexFromJalali(jalaliDate: String): Int? {
+        val parsed = parseSlash(jalaliDate) ?: return null
+        val gregorian = toGregorian(parsed)
+        return dayOfWeekIndexSaturdayStart(gregorian.dayOfWeek)
+    }
+
+    val SHORT_WEEKDAYS_FA = listOf("ش", "ی", "د", "س", "چ", "پ", "ج")
+    val FULL_WEEKDAYS_FA = listOf("شنبه", "یکشنبه", "دوشنبه", "سه‌شنبه", "چهارشنبه", "پنج‌شنبه", "جمعه")
+
     private data class JalCalResult(val leap: Int, val gy: Int, val march: Int)
 
     private fun jalCal(jy: Int): JalCalResult {

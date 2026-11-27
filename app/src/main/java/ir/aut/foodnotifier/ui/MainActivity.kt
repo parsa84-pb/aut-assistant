@@ -21,8 +21,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.CalendarMonth
-import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -44,6 +44,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -56,6 +57,7 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.viewmodel.compose.viewModel
 import ir.aut.foodnotifier.data.model.AppThemeMode
 import ir.aut.foodnotifier.ui.screens.CalendarScreen
+import ir.aut.foodnotifier.ui.screens.GuideScreen
 import ir.aut.foodnotifier.ui.screens.LoginScreen
 import ir.aut.foodnotifier.ui.screens.MenuWatchScreen
 import ir.aut.foodnotifier.ui.screens.SettingsScreen
@@ -95,6 +97,7 @@ private fun AutFoodRoot(
     updateState: UpdateUiState
 ) {
     val context = LocalContext.current
+    var showGuideScreen by rememberSaveable { mutableStateOf(false) }
 
     val notificationPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission(),
@@ -129,92 +132,114 @@ private fun AutFoodRoot(
         }
     } else {
         var selectedTab by rememberSaveable { mutableIntStateOf(0) }
-        val titles = listOf("دستیار امیرکبیر", "پایش چهارشنبه", "تنظیمات")
+        val titles = listOf("دستیار امیرکبیر", "پایش و رزرو خودکار", "تنظیمات")
 
-        Scaffold(
-            topBar = {
-                CenterAlignedTopAppBar(
-                    title = {
-                        Text(
-                            text = titles[selectedTab],
-                            fontWeight = FontWeight.Bold
+        if (showGuideScreen) {
+            GuideScreen(onBack = { showGuideScreen = false })
+        } else {
+            Scaffold(
+                topBar = {
+                    CenterAlignedTopAppBar(
+                        title = {
+                            Text(
+                                text = titles[selectedTab],
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    )
+                },
+                bottomBar = {
+                    NavigationBar {
+                        NavigationBarItem(
+                            selected = selectedTab == 0,
+                            onClick = {
+                                viewModel.clearMessages()
+                                selectedTab = 0
+                            },
+                            icon = { Icon(Icons.Default.CalendarMonth, contentDescription = null) },
+                            label = { Text("تقویم") }
+                        )
+                        NavigationBarItem(
+                            selected = selectedTab == 1,
+                            onClick = {
+                                viewModel.clearMessages()
+                                selectedTab = 1
+                            },
+                            icon = { Icon(Icons.Default.AutoAwesome, contentDescription = null) },
+                            label = { Text("خودکار") }
+                        )
+                        NavigationBarItem(
+                            selected = selectedTab == 2,
+                            onClick = {
+                                viewModel.clearMessages()
+                                selectedTab = 2
+                            },
+                            icon = { Icon(Icons.Default.Settings, contentDescription = null) },
+                            label = { Text("تنظیمات") }
                         )
                     }
-                )
-            },
-            bottomBar = {
-                NavigationBar {
-                    NavigationBarItem(
-                        selected = selectedTab == 0,
-                        onClick = {
-                            viewModel.clearMessages()
-                            selectedTab = 0
-                        },
-                        icon = { Icon(Icons.Default.CalendarMonth, contentDescription = null) },
-                        label = { Text("تقویم") }
-                    )
-                    NavigationBarItem(
-                        selected = selectedTab == 1,
-                        onClick = {
-                            viewModel.clearMessages()
-                            selectedTab = 1
-                        },
-                        icon = { Icon(Icons.Default.NotificationsActive, contentDescription = null) },
-                        label = { Text("چهارشنبه") }
-                    )
-                    NavigationBarItem(
-                        selected = selectedTab == 2,
-                        onClick = {
-                            viewModel.clearMessages()
-                            selectedTab = 2
-                        },
-                        icon = { Icon(Icons.Default.Settings, contentDescription = null) },
-                        label = { Text("تنظیمات") }
-                    )
                 }
-            }
-        ) { innerPadding ->
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(innerPadding)
-            ) {
-                when (selectedTab) {
-                    0 -> CalendarScreen(
-                        state = state,
-                        onSelectDate = viewModel::selectDate,
-                        onChangeMonth = viewModel::changeMonth,
-                        onJumpToToday = viewModel::jumpToToday,
-                        onSetFilterMode = viewModel::setFilterMode,
-                        onRefresh = viewModel::refreshMenus,
-                        onToggleReservation = viewModel::submitReservation,
-                        onAddManualEvent = viewModel::addManualEvent,
-                        onDeleteManualEvent = viewModel::deleteManualEvent
-                    )
-                    1 -> MenuWatchScreen(
-                        state = state,
-                        onRunWednesdayCheckNow = viewModel::runWednesdayCheckNow
-                    )
-                    2 -> SettingsScreen(
-                        state = state,
-                        updateState = updateState,
-                        onSelectThemeMode = viewModel::setThemeMode,
-                        onSelectThemePalette = viewModel::setThemePalette,
-                        onUpdateGender = viewModel::updateGender,
-                        onToggleCafeteria = viewModel::toggleCafeteriaEnabled,
-                        onToggleDailyNotification = viewModel::setDailyNotificationEnabled,
-                        onToggleDailyNotifyWhenEmpty = viewModel::setDailyNotifyWhenEmpty,
-                        onSelectDailyHour = viewModel::setDailyNotificationTime,
-                        onTestDailyNotification = viewModel::testDailyNotificationNow,
-                        onToggleWednesdayWatcher = viewModel::setWednesdayWatcherEnabled,
-                        onToggleCoursesSync = viewModel::setCoursesSyncEnabled,
-                        onRescanCoursesPdfs = viewModel::rescanCoursesPdfs,
-                        onCheckForUpdates = { viewModel.checkForUpdates(manual = true) },
-                        onLogout = viewModel::logout
-                    )
+            ) { innerPadding ->
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(innerPadding)
+                ) {
+                    when (selectedTab) {
+                        0 -> CalendarScreen(
+                            state = state,
+                            onSelectDate = viewModel::selectDate,
+                            onChangeMonth = viewModel::changeMonth,
+                            onJumpToToday = viewModel::jumpToToday,
+                            onSetFilterMode = viewModel::setFilterMode,
+                            onRefresh = viewModel::refreshMenus,
+                            onToggleReservation = viewModel::submitReservation,
+                            onAddManualEvent = viewModel::addManualEvent,
+                            onDeleteManualEvent = viewModel::deleteManualEvent
+                        )
+                        1 -> MenuWatchScreen(
+                            state = state,
+                            onRunWednesdayCheckNow = viewModel::runWednesdayCheckNow,
+                            onSelectWednesdayInterval = viewModel::setWednesdayCheckInterval,
+                            onUpdateFoodAutoConfig = viewModel::updateFoodAutoConfig,
+                            onUpdateSportAutoConfig = viewModel::updateSportAutoConfig,
+                            onExecutePlannedCandidates = viewModel::executePlannedCandidates,
+                            onClearManualCancellations = viewModel::clearManualCancellations
+                        )
+                        2 -> SettingsScreen(
+                            state = state,
+                            updateState = updateState,
+                            onSelectThemeMode = viewModel::setThemeMode,
+                            onSelectThemePalette = viewModel::setThemePalette,
+                            onUpdateGender = viewModel::updateGender,
+                            onToggleCafeteria = viewModel::toggleCafeteriaEnabled,
+                            onToggleDailyNotification = viewModel::setDailyNotificationEnabled,
+                            onToggleDailyNotifyWhenEmpty = viewModel::setDailyNotifyWhenEmpty,
+                            onSelectDailyHour = viewModel::setDailyNotificationTime,
+                            onTestDailyNotification = viewModel::testDailyNotificationNow,
+                            onToggleWednesdayWatcher = viewModel::setWednesdayWatcherEnabled,
+                            onToggleCoursesSync = viewModel::setCoursesSyncEnabled,
+                            onRescanCoursesPdfs = viewModel::rescanCoursesPdfs,
+                            onCheckForUpdates = { viewModel.checkForUpdates(manual = true) },
+                            onOpenGuide = { showGuideScreen = true },
+                            onOpenChangelog = viewModel::openChangelogDialog,
+                            onLogout = viewModel::logout
+                        )
+                    }
                 }
             }
         }
+    }
+
+    if (state.showChangelogDialog) {
+        ChangelogDialog(
+            entry = ChangelogCatalog.LATEST,
+            onOpenGuide = {
+                viewModel.dismissChangelogDialog()
+                showGuideScreen = true
+            },
+            onDismiss = viewModel::dismissChangelogDialog
+        )
     }
 
     updateState.availableRelease?.let { release ->
@@ -281,6 +306,50 @@ private fun UpdateAvailableDialog(
                 TextButton(onClick = onDismiss) {
                     Text("بعداً")
                 }
+            }
+        }
+    )
+}
+
+@Composable
+private fun ChangelogDialog(
+    entry: ChangelogReleaseEntry,
+    onOpenGuide: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Text(text = entry.titleFa, fontWeight = FontWeight.Bold)
+        },
+        text = {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                entry.itemsFa.forEach { bullet ->
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = MaterialTheme.colorScheme.surfaceVariant,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            text = "• $bullet",
+                            style = MaterialTheme.typography.bodySmall,
+                            modifier = Modifier.padding(10.dp)
+                        )
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            Button(onClick = onDismiss) {
+                Text("متوجه شدم")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onOpenGuide) {
+                Text("مشاهده راهنمای کامل")
             }
         }
     )

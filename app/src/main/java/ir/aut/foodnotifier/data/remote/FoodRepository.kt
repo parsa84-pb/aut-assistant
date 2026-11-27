@@ -4,6 +4,10 @@ import ir.aut.foodnotifier.data.local.AppDatabase
 import ir.aut.foodnotifier.data.local.CafeteriaEntity
 import ir.aut.foodnotifier.data.local.FoodItemEntity
 import ir.aut.foodnotifier.data.local.SecurePrefs
+import ir.aut.foodnotifier.data.model.AutoReserveCandidate
+import ir.aut.foodnotifier.data.model.AutoReserveExecutionReport
+import ir.aut.foodnotifier.data.model.AutoReserveMode
+import ir.aut.foodnotifier.data.model.AutoReservePlanResult
 import ir.aut.foodnotifier.data.model.Cafeteria
 import ir.aut.foodnotifier.data.model.FacilityType
 import ir.aut.foodnotifier.data.model.FoodItem
@@ -11,8 +15,10 @@ import ir.aut.foodnotifier.data.model.Gender
 import ir.aut.foodnotifier.data.model.ParsedWeekResult
 import ir.aut.foodnotifier.data.model.ReserveMutationResult
 import ir.aut.foodnotifier.data.model.WednesdayCheckOutcome
+import ir.aut.foodnotifier.util.JalaliCalendar
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
+import java.time.LocalDate
 
 data class LoginSyncOutcome(
     val authResult: AuthResult,
@@ -101,11 +107,29 @@ class FoodRepository(
             "اطلاعات ورود ثبت نشده است."
         }
 
+        val extraGroupIds = buildSet {
+            val foodCfg = prefs.foodAutoReserveConfig
+            if (foodCfg.mode != AutoReserveMode.OFF) {
+                for (key in foodCfg.cafeteriaPriorityKeys) {
+                    key.substringBefore('_', "").toIntOrNull()?.let { add(it) }
+                }
+            }
+            val sportCfg = prefs.sportAutoReserveConfig
+            if (sportCfg.mode != AutoReserveMode.OFF) {
+                for (rule in sportCfg.rules) {
+                    if (rule.enabled) {
+                        rule.facilityCompositeKey.substringBefore('_', "").toIntOrNull()?.let { add(it) }
+                    }
+                }
+            }
+        }
+
         val fetchRes = client.fetchNextWeekOnly(
             username = username,
             password = password,
             gender = gender,
-            excludedFacilityKeys = prefs.excludedFacilityKeys
+            excludedFacilityKeys = prefs.excludedFacilityKeys,
+            extraGroupIds = extraGroupIds
         )
         val activeCafeterias = fetchRes.activeCafeterias
         val nextWeekResults = fetchRes.nextWeekResults
@@ -113,51 +137,63 @@ class FoodRepository(
 
         val weekStartJalali = nextWeekResults.firstNotNullOfOrNull { it.weekStartJalali }
 
-        val existingEntities = dao.getCafeterias()
-            .filter { it.facilityType == FacilityType.FOOD.name && !it.name.contains("مکمل") }
-            .associateBy { it.compositeKey }
-        val updatedCafeterias = existingEntities.values.map { entity ->
-            val matched = nextWeekResults.find { it.cafeteria.compositeKey == entity.compositeKey }
-            val err = cafeteriaErrors[entity.compositeKey]
-            if (matched != null) {
-                entity.copy(
-                    hasNextWeekMenu = matched.hasPublishedMenu,
-                    nextWeekStartJalali = matched.weekStartJalali ?: entity.nextWeekStartJalali,
-                    lastError = null,
-                    updatedAtMillis = System.currentTimeMillis()
-                )
-            } else if (err != null) {
-                entity.copy(
-                    lastError = err,
-                    updatedAtMillis = System.currentTimeMillis()
-                )
-            } else {
-                entity
-            }
-        }
-        if (updatedCafeterias.isNotEmpty()) {
-            dao.upsertCafeterias(updatedCafeterias)
-        } else {
-            dao.upsertCafeterias(
-                activeCafeterias.map { caf ->
-                    val matched = nextWeekResults.find { it.cafeteria.compositeKey == caf.compositeKey }
-                    CafeteriaEntity(
-                        compositeKey = caf.compositeKey,
-                        id = caf.id,
-                        name = caf.name,
-                        personGroupId = caf.personGroupId,
-                        facilityType = caf.facilityType.name,
-                        hasNextWeekMenu = matched?.hasPublishedMenu ?: false,
-                        nextWeekStartJalali = matched?.weekStartJalali.orEmpty(),
-                        lastError = cafeteriaErrors[caf.compositeKey]
+        val existingEntities = dao.getCafeterias().associateBy { it.compositeKey }
+        val activeKeys = activeCafeterias.map { it.compositeKey }.toSet()
+        val updatedCafeterias = existingEntities.values
+            .filter { it.compositeKey in activeKeys }
+            .map { entity ->
+                val matched = nextWeekResults.find { it.cafeteria.compositeKey == entity.compositeKey }
+                val err = cafeteriaErrors[entity.compositeKey]
+                if (matched != null) {
+                    entity.copy(
+                        hasNextWeekMenu = matched.hasPublishedMenu,
+                        nextWeekStartJalali = matched.weekStartJalali ?: entity.nextWeekStartJalali,
+                        lastError = null,
+                        updatedAtMillis = System.currentTimeMillis()
                     )
+                } else if (err != null) {
+                    entity.copy(
+                        lastError = err,
+                        updatedAtMillis = System.currentTimeMillis()
+                    )
+                } else {
+                    entity
                 }
-            )
+            }
+        val missingCafeterias = activeCafeterias
+            .filter { it.compositeKey !in existingEntities }
+            .map { caf ->
+                val matched = nextWeekResults.find { it.cafeteria.compositeKey == caf.compositeKey }
+                CafeteriaEntity(
+                    compositeKey = caf.compositeKey,
+                    id = caf.id,
+                    name = caf.name,
+                    personGroupId = caf.personGroupId,
+                    facilityType = caf.facilityType.name,
+                    hasNextWeekMenu = matched?.hasPublishedMenu ?: false,
+                    nextWeekStartJalali = matched?.weekStartJalali.orEmpty(),
+                    lastError = cafeteriaErrors[caf.compositeKey]
+                )
+            }
+        val toUpsert = updatedCafeterias + missingCafeterias
+        if (toUpsert.isNotEmpty()) {
+            dao.upsertCafeterias(toUpsert)
         }
 
-        val nextDates = nextWeekResults.flatMap { it.weekDates }.distinct()
-        val nextFoods = nextWeekResults.flatMap { it.foods }.map(FoodItemEntity::fromDomain)
-        dao.replaceDatesFoodsByType(FacilityType.FOOD.name, nextDates, nextFoods)
+        for (res in nextWeekResults) {
+            if (res.weekDates.isNotEmpty()) {
+                dao.replaceCafeteriaDatesFoods(
+                    cafeteriaId = res.cafeteria.id,
+                    personGroupId = res.cafeteria.personGroupId,
+                    dates = res.weekDates,
+                    items = res.foods.map(FoodItemEntity::fromDomain)
+                )
+            }
+        }
+
+        val dailyFoodCafs = activeCafeterias.filter {
+            it.facilityType == FacilityType.FOOD && !it.name.contains("مکمل")
+        }
 
         val published = mutableListOf<Cafeteria>()
         val pending = mutableListOf<Cafeteria>()
@@ -171,7 +207,7 @@ class FoodRepository(
         }
 
         val resultsByKey = nextWeekResults.associateBy { it.cafeteria.compositeKey }
-        for (caf in activeCafeterias) {
+        for (caf in dailyFoodCafs) {
             val res = resultsByKey[caf.compositeKey]
             val err = cafeteriaErrors[caf.compositeKey]
             if (res == null) {
@@ -189,7 +225,7 @@ class FoodRepository(
             }
         }
 
-        if (weekStartJalali != null && activeCafeterias.isNotEmpty() && pending.isEmpty() && failedMap.isEmpty()) {
+        if (weekStartJalali != null && dailyFoodCafs.isNotEmpty() && pending.isEmpty() && failedMap.isEmpty()) {
             prefs.markWeekCompleted(weekStartJalali)
         }
 
@@ -197,12 +233,12 @@ class FoodRepository(
         prefs.lastWednesdayStatusText = buildWednesdayStatusSummary(
             weekStartJalali = weekStartJalali,
             publishedCount = published.size,
-            totalCount = activeCafeterias.size
+            totalCount = dailyFoodCafs.size
         )
 
         return WednesdayCheckOutcome(
             weekStartJalali = weekStartJalali,
-            totalCafeterias = activeCafeterias.size,
+            totalCafeterias = dailyFoodCafs.size,
             publishedCafeterias = published,
             newlyNotifiedCafeterias = newlyNotified,
             pendingCafeterias = pending,
@@ -223,6 +259,14 @@ class FoodRepository(
         if (res.updatedCredit.isNotBlank()) {
             prefs.userCredit = res.updatedCredit
         }
+        if (res.success) {
+            val slotKey = AutoReservePlanner.slotKeyForItem(item)
+            if (targetReserved) {
+                prefs.clearManualCancellation(slotKey)
+            } else {
+                prefs.recordManualCancellation(slotKey)
+            }
+        }
         val week = res.updatedWeek
         if (week != null && week.weekDates.isNotEmpty()) {
             dao.replaceCafeteriaDatesFoods(
@@ -235,6 +279,147 @@ class FoodRepository(
             runCatching { syncAllWeeks() }
         }
         return res
+    }
+
+    suspend fun buildAutoReservePlan(
+        ignoreModeOffForPreview: Boolean = false
+    ): AutoReservePlanResult {
+        val allFoods = dao.getAllFoods().map { it.toDomain() }
+        val cafeterias = dao.getCafeterias().map {
+            Cafeteria(
+                id = it.id,
+                name = it.name,
+                personGroupId = it.personGroupId,
+                facilityType = runCatching { FacilityType.valueOf(it.facilityType) }
+                    .getOrDefault(FacilityType.FOOD)
+            )
+        }
+        val todayStr = JalaliCalendar.toJalali(LocalDate.now()).formatSlashAscii()
+        val creditRial = JalaliCalendar.parseSignedRial(prefs.userCredit)
+        return AutoReservePlanner.plan(
+            allItems = allFoods,
+            cafeterias = cafeterias,
+            todayJalali = todayStr,
+            foodConfig = prefs.foodAutoReserveConfig,
+            sportConfig = prefs.sportAutoReserveConfig,
+            currentCreditRial = creditRial,
+            manuallyCancelledSlots = prefs.manualCancelledSlots,
+            ignoreModeOffForPreview = ignoreModeOffForPreview
+        )
+    }
+
+    suspend fun executeAutoReserveCandidates(
+        candidates: List<AutoReserveCandidate>
+    ): AutoReserveExecutionReport {
+        if (candidates.isEmpty()) {
+            return AutoReserveExecutionReport(remainingCreditText = prefs.userCredit)
+        }
+        val username = prefs.username
+        val password = prefs.password
+        check(username.isNotBlank() && password.isNotBlank()) {
+            "اطلاعات ورود ثبت نشده است."
+        }
+
+        val succeeded = mutableListOf<AutoReserveCandidate>()
+        val errors = mutableListOf<String>()
+        for (candidate in candidates) {
+            val res = runCatching {
+                client.submitReservation(username, password, candidate.item, targetReserved = true)
+            }.getOrElse { err ->
+                ReserveMutationResult(false, err.message ?: "خطای شبکه")
+            }
+
+            if (res.updatedCredit.isNotBlank()) {
+                prefs.userCredit = res.updatedCredit
+            }
+            val week = res.updatedWeek
+            if (week != null && week.weekDates.isNotEmpty()) {
+                dao.replaceCafeteriaDatesFoods(
+                    cafeteriaId = candidate.item.cafeteriaId,
+                    personGroupId = candidate.item.personGroupId,
+                    dates = week.weekDates,
+                    items = week.foods.map(FoodItemEntity::fromDomain)
+                )
+            }
+            if (res.success) {
+                prefs.clearManualCancellation(AutoReservePlanner.slotKeyForItem(candidate.item))
+                succeeded.add(candidate)
+            } else {
+                val dateFa = JalaliCalendar.toPersianDigits(candidate.item.jalaliDate)
+                errors.add("$dateFa - ${candidate.item.name}: ${res.message}")
+            }
+        }
+
+        val report = AutoReserveExecutionReport(
+            reservedItems = succeeded,
+            skippedOrFailed = errors,
+            remainingCreditText = prefs.userCredit
+        )
+        prefs.lastAutoReserveReportText = formatReportSummary(report)
+        return report
+    }
+
+    suspend fun evaluateAndExecuteAutoReserve(
+        includeOneTapInCheck: Boolean = true
+    ): Pair<AutoReserveExecutionReport?, List<AutoReserveCandidate>> {
+        val foodMode = prefs.foodAutoReserveConfig.mode
+        val sportMode = prefs.sportAutoReserveConfig.mode
+        if (foodMode == AutoReserveMode.OFF && sportMode == AutoReserveMode.OFF) {
+            return null to emptyList()
+        }
+
+        val plan = buildAutoReservePlan(ignoreModeOffForPreview = false)
+        val fullAutoBatch = buildList {
+            if (foodMode == AutoReserveMode.FULL_AUTO) addAll(plan.foodCandidates)
+            if (sportMode == AutoReserveMode.FULL_AUTO) addAll(plan.sportCandidates)
+        }
+        val oneTapBatch = buildList {
+            if (includeOneTapInCheck && foodMode == AutoReserveMode.ONE_TAP) addAll(plan.foodCandidates)
+            if (includeOneTapInCheck && sportMode == AutoReserveMode.ONE_TAP) addAll(plan.sportCandidates)
+        }
+
+        val report = if (fullAutoBatch.isNotEmpty()) {
+            executeAutoReserveCandidates(fullAutoBatch)
+        } else {
+            null
+        }
+        prefs.pendingOneTapUniqueKeys = oneTapBatch.map { it.item.uniqueKey }
+        return report to oneTapBatch
+    }
+
+    suspend fun executePendingOneTap(): AutoReserveExecutionReport {
+        val keys = prefs.pendingOneTapUniqueKeys
+        if (keys.isEmpty()) {
+            return AutoReserveExecutionReport(remainingCreditText = prefs.userCredit)
+        }
+        val items = dao.getFoodsByUniqueKeys(keys)
+            .map { it.toDomain() }
+            .filter { !it.isReserved && it.isEnabled }
+        val candidates = items.map { item ->
+            AutoReserveCandidate(
+                item = item,
+                reasonFa = "رزرو یک‌لمس هوشمند",
+                ruleKind = if (item.facilityType == FacilityType.FOOD) "FOOD" else "SPORT"
+            )
+        }
+        val report = executeAutoReserveCandidates(candidates)
+        prefs.pendingOneTapUniqueKeys = emptyList()
+        return report
+    }
+
+    private fun formatReportSummary(report: AutoReserveExecutionReport): String {
+        val countFa = JalaliCalendar.toPersianDigits(report.reservedItems.size.toString())
+        val failPart = if (report.skippedOrFailed.isNotEmpty()) {
+            " | ${JalaliCalendar.toPersianDigits(report.skippedOrFailed.size.toString())} مورد ناموفق"
+        } else {
+            ""
+        }
+        val creditPart = if (report.remainingCreditText.isNotBlank()) {
+            " | اعتبار: ${report.remainingCreditText}"
+        } else {
+            ""
+        }
+        return "$countFa مورد رزرو شد$failPart$creditPart"
     }
 
     suspend fun getReservedFoodsForDate(jalaliDate: String): List<FoodItem> =

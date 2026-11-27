@@ -131,6 +131,12 @@ interface FoodDao {
     @Query("SELECT * FROM food_items ORDER BY jalaliDate ASC, cafeteriaName ASC, mealName ASC, name ASC")
     fun observeAllFoods(): Flow<List<FoodItemEntity>>
 
+    @Query("SELECT * FROM food_items ORDER BY jalaliDate ASC, cafeteriaName ASC, mealName ASC, name ASC")
+    suspend fun getAllFoods(): List<FoodItemEntity>
+
+    @Query("SELECT * FROM food_items WHERE uniqueKey IN (:keys)")
+    suspend fun getFoodsByUniqueKeys(keys: List<String>): List<FoodItemEntity>
+
     @Query("SELECT * FROM food_items WHERE jalaliDate = :jalaliDate ORDER BY cafeteriaName ASC, mealName ASC, name ASC")
     suspend fun getFoodsForDate(jalaliDate: String): List<FoodItemEntity>
 

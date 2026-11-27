@@ -14,6 +14,7 @@ object Schedulers {
 
     const val ACTION_DAILY_CHECK = "ir.aut.foodnotifier.ACTION_DAILY_CHECK"
     const val ACTION_WEDNESDAY_CHECK = "ir.aut.foodnotifier.ACTION_WEDNESDAY_CHECK"
+    const val ACTION_EXECUTE_ONE_TAP = "ir.aut.foodnotifier.ACTION_EXECUTE_ONE_TAP"
 
     private const val DAILY_REQUEST_CODE = 5001
     private const val WEDNESDAY_REQUEST_CODE = 5002
@@ -30,7 +31,11 @@ object Schedulers {
         }
 
         if (prefs.wednesdayWatcherEnabled) {
-            scheduleNextWednesdayAlarm(context, isCurrentCycleCompleted = false)
+            scheduleNextWednesdayAlarm(
+                context = context,
+                isCurrentCycleCompleted = false,
+                intervalMinutes = prefs.wednesdayCheckIntervalMinutes
+            )
         } else {
             cancelAlarm(context, ACTION_WEDNESDAY_CHECK, WEDNESDAY_REQUEST_CODE)
         }
@@ -44,9 +49,10 @@ object Schedulers {
     fun scheduleNextWednesdayAlarm(
         context: Context,
         isCurrentCycleCompleted: Boolean,
-        now: ZonedDateTime = ZonedDateTime.now()
+        now: ZonedDateTime = ZonedDateTime.now(),
+        intervalMinutes: Int = 30
     ) {
-        val triggerAtMillis = computeNextWednesdayTriggerMillis(now, isCurrentCycleCompleted)
+        val triggerAtMillis = computeNextWednesdayTriggerMillis(now, isCurrentCycleCompleted, intervalMinutes)
         setAlarm(context, ACTION_WEDNESDAY_CHECK, WEDNESDAY_REQUEST_CODE, triggerAtMillis)
     }
 
@@ -79,14 +85,16 @@ object Schedulers {
      */
     fun computeNextWednesdayTriggerMillis(
         now: ZonedDateTime,
-        isCurrentCycleCompleted: Boolean
+        isCurrentCycleCompleted: Boolean,
+        intervalMinutes: Int = 30
     ): Long {
+        val safeInterval = intervalMinutes.coerceIn(10, 60).toLong()
         val targetTime = if (!isCurrentCycleCompleted && now.dayOfWeek == DayOfWeek.WEDNESDAY) {
             val todayTenAm = now.withHour(10).withMinute(0).withSecond(0).withNano(0)
             if (now.isBefore(todayTenAm)) {
                 todayTenAm
             } else {
-                now.plusMinutes(30).withSecond(0).withNano(0)
+                now.plusMinutes(safeInterval).withSecond(0).withNano(0)
             }
         } else {
             now.with(TemporalAdjusters.next(DayOfWeek.WEDNESDAY))

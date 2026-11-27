@@ -8,13 +8,21 @@ import ir.aut.foodnotifier.BuildConfig
 import ir.aut.foodnotifier.data.local.CafeteriaEntity
 import ir.aut.foodnotifier.data.model.AppThemeMode
 import ir.aut.foodnotifier.data.model.AppThemePalette
+import ir.aut.foodnotifier.data.model.AutoReserveCandidate
+import ir.aut.foodnotifier.data.model.AutoReserveMode
+import ir.aut.foodnotifier.data.model.AutoReservePlanResult
+import ir.aut.foodnotifier.data.model.Cafeteria
 import ir.aut.foodnotifier.data.model.CourseDeadline
+import ir.aut.foodnotifier.data.model.FacilityType
+import ir.aut.foodnotifier.data.model.FoodAutoReserveConfig
 import ir.aut.foodnotifier.data.model.FoodItem
 import ir.aut.foodnotifier.data.model.Gender
 import ir.aut.foodnotifier.data.model.ManualEvent
+import ir.aut.foodnotifier.data.model.SportAutoReserveConfig
 import ir.aut.foodnotifier.data.remote.AppReleaseInfo
 import ir.aut.foodnotifier.data.remote.AppUpdateManager
 import ir.aut.foodnotifier.data.remote.AuthResult
+import ir.aut.foodnotifier.data.remote.AutoReservePlanner
 import java.io.File
 import ir.aut.foodnotifier.util.JalaliCalendar
 import ir.aut.foodnotifier.util.JalaliDate
@@ -67,7 +75,16 @@ data class MainUiState(
     val themePalette: AppThemePalette = AppThemePalette.EMERALD,
     val lastSyncEpochMillis: Long = 0L,
     val lastWednesdayCheckEpochMillis: Long = 0L,
-    val lastWednesdayStatusText: String = ""
+    val lastWednesdayStatusText: String = "",
+    val wednesdayCheckIntervalMinutes: Int = 30,
+    val foodAutoConfig: FoodAutoReserveConfig = FoodAutoReserveConfig(),
+    val sportAutoConfig: SportAutoReserveConfig = SportAutoReserveConfig(),
+    val isDormAccount: Boolean = false,
+    val manualCancelledCount: Int = 0,
+    val lastAutoReserveReportText: String = "",
+    val activeAutoPlan: AutoReservePlanResult = AutoReservePlanResult(),
+    val dryRunAutoPlan: AutoReservePlanResult = AutoReservePlanResult(),
+    val showChangelogDialog: Boolean = false
 )
 
 data class UpdateUiState(
@@ -94,7 +111,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val displayedYear: Int,
         val displayedMonth: Int,
         val filterMode: FoodFilterMode = FoodFilterMode.ALL,
-        val settingsVersion: Int = 0
+        val settingsVersion: Int = 0,
+        val forceChangelogDialog: Boolean = false
     )
 
     private val initialToday = JalaliCalendar.toJalali(LocalDate.now())
@@ -115,6 +133,48 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         coursesRepository.observeManualEvents()
     ) { eph, foods, cafeterias, deadlines, manualEvents ->
         val today = JalaliCalendar.toJalali(LocalDate.now())
+        val todayAscii = today.formatSlashAscii()
+        val domainCafs = cafeterias.map {
+            Cafeteria(
+                id = it.id,
+                name = it.name,
+                personGroupId = it.personGroupId,
+                facilityType = runCatching { FacilityType.valueOf(it.facilityType) }
+                    .getOrDefault(FacilityType.FOOD)
+            )
+        }
+        val foodAutoCfg = prefs.foodAutoReserveConfig
+        val sportAutoCfg = prefs.sportAutoReserveConfig
+        val creditRial = JalaliCalendar.parseSignedRial(prefs.userCredit)
+        val cancelledSlots = prefs.manualCancelledSlots
+        val activePlan = AutoReservePlanner.plan(
+            allItems = foods,
+            cafeterias = domainCafs,
+            todayJalali = todayAscii,
+            foodConfig = foodAutoCfg,
+            sportConfig = sportAutoCfg,
+            currentCreditRial = creditRial,
+            manuallyCancelledSlots = cancelledSlots,
+            ignoreModeOffForPreview = false
+        )
+        val dryRunPlan = AutoReservePlanner.plan(
+            allItems = foods,
+            cafeterias = domainCafs,
+            todayJalali = todayAscii,
+            foodConfig = foodAutoCfg,
+            sportConfig = sportAutoCfg,
+            currentCreditRial = creditRial,
+            manuallyCancelledSlots = cancelledSlots,
+            ignoreModeOffForPreview = true
+        )
+        val isDorm = cafeterias.any {
+            it.personGroupId == 28 ||
+                it.name.contains("دیلی مارکت") ||
+                it.name.contains("خوابگاه")
+        }
+        val shouldShowChangelog = eph.forceChangelogDialog ||
+            (eph.isLoggedIn && prefs.lastSeenChangelogVersionCode < BuildConfig.VERSION_CODE)
+
         MainUiState(
             isLoggedIn = eph.isLoggedIn,
             isLoading = eph.isLoading,
@@ -144,7 +204,16 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             themePalette = prefs.themePalette,
             lastSyncEpochMillis = prefs.lastSyncEpochMillis,
             lastWednesdayCheckEpochMillis = prefs.lastWednesdayCheckEpochMillis,
-            lastWednesdayStatusText = prefs.lastWednesdayStatusText
+            lastWednesdayStatusText = prefs.lastWednesdayStatusText,
+            wednesdayCheckIntervalMinutes = prefs.wednesdayCheckIntervalMinutes,
+            foodAutoConfig = foodAutoCfg,
+            sportAutoConfig = sportAutoCfg,
+            isDormAccount = isDorm,
+            manualCancelledCount = cancelledSlots.size,
+            lastAutoReserveReportText = prefs.lastAutoReserveReportText,
+            activeAutoPlan = activePlan,
+            dryRunAutoPlan = dryRunPlan,
+            showChangelogDialog = shouldShowChangelog
         )
     }.stateIn(
         scope = viewModelScope,
@@ -369,12 +438,27 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                             totalCount = outcome.totalCafeterias
                         )
                     }
+                    val prevOneTap = prefs.pendingOneTapUniqueKeys.toSet()
+                    val (autoReport, oneTapBatch) = runCatching {
+                        repository.evaluateAndExecuteAutoReserve(includeOneTapInCheck = true)
+                    }.getOrElse { null to emptyList() }
+                    if (autoReport != null && (autoReport.reservedItems.isNotEmpty() || autoReport.skippedOrFailed.isNotEmpty())) {
+                        NotificationHelper.showAutoReserveReportNotification(app, autoReport)
+                    }
+                    if (oneTapBatch.isNotEmpty() && oneTapBatch.map { it.item.uniqueKey }.toSet() != prevOneTap) {
+                        NotificationHelper.showOneTapAutoReserveNotification(app, oneTapBatch)
+                    }
+
                     Schedulers.scheduleNextWednesdayAlarm(
                         context = app,
-                        isCurrentCycleCompleted = outcome.allPublished
+                        isCurrentCycleCompleted = outcome.allPublished,
+                        intervalMinutes = prefs.wednesdayCheckIntervalMinutes
                     )
                     val publishedCount = outcome.publishedCafeterias.size
                     val total = outcome.totalCafeterias
+                    val autoSummary = autoReport?.let {
+                        " | رزرو خودکار: ${JalaliCalendar.toPersianDigits(it.reservedItems.size.toString())} مورد"
+                    }.orEmpty()
                     val errText = if (outcome.failedCafeterias.isNotEmpty()) {
                         outcome.failedCafeterias.entries.joinToString("\n") { (caf, msg) ->
                             "• خطا در ${caf.name}: $msg"
@@ -383,7 +467,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     ephemeralState.value = ephemeralState.value.copy(
                         isLoading = false,
                         errorMessage = errText,
-                        infoMessage = "بررسی انجام شد: $publishedCount از $total سلف برنامه هفته بعد را منتشر کرده‌اند."
+                        infoMessage = "بررسی انجام شد: $publishedCount از $total سلف برنامه هفته بعد را منتشر کرده‌اند$autoSummary.",
+                        settingsVersion = ephemeralState.value.settingsVersion + 1
                     )
                 },
                 onFailure = { err ->
@@ -479,6 +564,78 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         prefs.wednesdayWatcherEnabled = enabled
         Schedulers.scheduleAll(app, prefs)
         bumpSettings()
+    }
+
+    fun setWednesdayCheckInterval(minutes: Int) {
+        prefs.wednesdayCheckIntervalMinutes = minutes
+        Schedulers.scheduleAll(app, prefs)
+        bumpSettings()
+    }
+
+    fun updateFoodAutoConfig(config: FoodAutoReserveConfig) {
+        prefs.foodAutoReserveConfig = config
+        bumpSettings()
+    }
+
+    fun updateSportAutoConfig(config: SportAutoReserveConfig) {
+        prefs.sportAutoReserveConfig = config
+        bumpSettings()
+    }
+
+    fun clearManualCancellations() {
+        prefs.manualCancelledSlots = emptySet()
+        ephemeralState.value = ephemeralState.value.copy(
+            infoMessage = "قفل لغوهای دستی پاک شد و قوانین دوباره تمام روزها را پوشش می‌دهند.",
+            settingsVersion = ephemeralState.value.settingsVersion + 1
+        )
+    }
+
+    fun executePlannedCandidates(candidates: List<AutoReserveCandidate>) {
+        if (candidates.isEmpty()) return
+        viewModelScope.launch {
+            ephemeralState.value = ephemeralState.value.copy(
+                isLoading = true,
+                errorMessage = null,
+                infoMessage = null
+            )
+            runCatching {
+                val report = repository.executeAutoReserveCandidates(candidates)
+                prefs.pendingOneTapUniqueKeys = emptyList()
+                NotificationHelper.cancelOneTapAutoReserveNotification(app)
+                report
+            }.fold(
+                onSuccess = { report ->
+                    val okCount = JalaliCalendar.toPersianDigits(report.reservedItems.size.toString())
+                    val errText = if (report.skippedOrFailed.isNotEmpty()) {
+                        report.skippedOrFailed.joinToString("\n")
+                    } else null
+                    ephemeralState.value = ephemeralState.value.copy(
+                        isLoading = false,
+                        errorMessage = errText,
+                        infoMessage = "رزرو گروهی انجام شد: $okCount مورد با موفقیت ثبت شد.",
+                        settingsVersion = ephemeralState.value.settingsVersion + 1
+                    )
+                },
+                onFailure = { err ->
+                    ephemeralState.value = ephemeralState.value.copy(
+                        isLoading = false,
+                        errorMessage = err.message ?: "خطا در اجرای رزرو یک‌لمس."
+                    )
+                }
+            )
+        }
+    }
+
+    fun openChangelogDialog() {
+        ephemeralState.value = ephemeralState.value.copy(forceChangelogDialog = true)
+    }
+
+    fun dismissChangelogDialog() {
+        prefs.lastSeenChangelogVersionCode = BuildConfig.VERSION_CODE
+        ephemeralState.value = ephemeralState.value.copy(
+            forceChangelogDialog = false,
+            settingsVersion = ephemeralState.value.settingsVersion + 1
+        )
     }
 
     fun setThemeMode(mode: AppThemeMode) {

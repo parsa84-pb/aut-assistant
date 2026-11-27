@@ -12,6 +12,8 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import ir.aut.foodnotifier.R
+import ir.aut.foodnotifier.data.model.AutoReserveCandidate
+import ir.aut.foodnotifier.data.model.AutoReserveExecutionReport
 import ir.aut.foodnotifier.data.model.Cafeteria
 import ir.aut.foodnotifier.data.model.CourseDeadline
 import ir.aut.foodnotifier.data.model.FoodItem
@@ -23,11 +25,15 @@ object NotificationHelper {
     const val CHANNEL_DAILY_RESERVED = "daily_reserved_food"
     const val CHANNEL_WEDNESDAY_MENU = "wednesday_menu_published"
     const val CHANNEL_COURSE_DEADLINES = "course_deadlines"
+    const val CHANNEL_AUTO_RESERVE = "auto_reserve_results"
 
     private const val DAILY_NOTIFICATION_ID = 10001
     private const val DEADLINE_NOTIFICATION_ID = 30001
     private const val WEDNESDAY_BASE_NOTIFICATION_ID = 20000
     private const val WEDNESDAY_COMPLETE_NOTIFICATION_ID = 29999
+    private const val AUTO_RESERVE_REPORT_NOTIFICATION_ID = 40001
+    private const val AUTO_RESERVE_ONETAP_NOTIFICATION_ID = 40002
+    private const val ONE_TAP_ACTION_REQUEST_CODE = 5099
 
     fun createNotificationChannels(context: Context) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
@@ -57,9 +63,18 @@ object NotificationHelper {
             description = "یادآور ددلاین تمرین‌ها و آزمون‌های کورسز از یک روز قبل"
         }
 
+        val autoReserveChannel = NotificationChannel(
+            CHANNEL_AUTO_RESERVE,
+            "رزرو خودکار و یک‌لمس",
+            NotificationManager.IMPORTANCE_HIGH
+        ).apply {
+            description = "گزارش رزروهای خودکار و اعلان یک‌لمس رزرو سبد هفته بعد"
+        }
+
         manager.createNotificationChannel(dailyChannel)
         manager.createNotificationChannel(wednesdayChannel)
         manager.createNotificationChannel(deadlineChannel)
+        manager.createNotificationChannel(autoReserveChannel)
     }
 
     fun hasNotificationPermission(context: Context): Boolean {
@@ -217,6 +232,102 @@ object NotificationHelper {
             .build()
 
         NotificationManagerCompat.from(context).notify(DEADLINE_NOTIFICATION_ID, notification)
+    }
+
+    fun showAutoReserveReportNotification(
+        context: Context,
+        report: AutoReserveExecutionReport
+    ) {
+        if (!hasNotificationPermission(context)) return
+        createNotificationChannels(context)
+
+        val reservedLines = report.reservedItems.map { cand ->
+            val dateFa = JalaliCalendar.toPersianDigits(cand.item.jalaliDate)
+            val pricePart = if (cand.item.priceRial > 0L) " (${cand.item.priceFormatted})" else ""
+            "✓ $dateFa | ${cand.item.mealName}: ${cand.item.name} - ${cand.item.cafeteriaName}$pricePart"
+        }
+        val errorLines = report.skippedOrFailed.map { "✗ $it" }
+        val creditLine = if (report.remainingCreditText.isNotBlank()) {
+            listOf("اعتبار فعلی: ${report.remainingCreditText}")
+        } else {
+            emptyList()
+        }
+        val allLines = reservedLines + errorLines + creditLine
+        if (allLines.isEmpty()) return
+
+        val countFa = JalaliCalendar.toPersianDigits(report.reservedItems.size.toString())
+        val title = if (report.reservedItems.isNotEmpty()) {
+            "رزرو خودکار انجام شد ($countFa مورد)"
+        } else {
+            "گزارش رزرو خودکار"
+        }
+
+        val notification = NotificationCompat.Builder(context, CHANNEL_AUTO_RESERVE)
+            .setSmallIcon(R.drawable.ic_food_notification)
+            .setContentTitle(title)
+            .setContentText(allLines.first())
+            .setStyle(NotificationCompat.BigTextStyle().bigText(allLines.joinToString("\n")))
+            .setContentIntent(createMainPendingIntent(context))
+            .setAutoCancel(true)
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .build()
+
+        NotificationManagerCompat.from(context).notify(
+            AUTO_RESERVE_REPORT_NOTIFICATION_ID,
+            notification
+        )
+    }
+
+    fun showOneTapAutoReserveNotification(
+        context: Context,
+        candidates: List<AutoReserveCandidate>
+    ) {
+        if (candidates.isEmpty() || !hasNotificationPermission(context)) return
+        createNotificationChannels(context)
+
+        val countFa = JalaliCalendar.toPersianDigits(candidates.size.toString())
+        val lines = candidates.take(8).map { cand ->
+            val dateFa = JalaliCalendar.toPersianDigits(cand.item.jalaliDate)
+            "• $dateFa | ${cand.item.mealName}: ${cand.item.name} (${cand.item.cafeteriaName})"
+        }.toMutableList()
+        if (candidates.size > 8) {
+            val extraFa = JalaliCalendar.toPersianDigits((candidates.size - 8).toString())
+            lines.add("و $extraFa مورد دیگر...")
+        }
+
+        val oneTapIntent = Intent(context, AlarmTriggerReceiver::class.java).apply {
+            action = Schedulers.ACTION_EXECUTE_ONE_TAP
+        }
+        val oneTapPendingIntent = PendingIntent.getBroadcast(
+            context,
+            ONE_TAP_ACTION_REQUEST_CODE,
+            oneTapIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+        val notification = NotificationCompat.Builder(context, CHANNEL_AUTO_RESERVE)
+            .setSmallIcon(R.drawable.ic_food_notification)
+            .setContentTitle("سبد یک‌لمس هفته بعد آماده است ($countFa مورد)")
+            .setContentText("برای ثبت هم‌زمان طبق اولویت، دکمه زیر را لمس کنید.")
+            .setStyle(NotificationCompat.BigTextStyle().bigText(lines.joinToString("\n")))
+            .setContentIntent(createMainPendingIntent(context))
+            .addAction(
+                R.drawable.ic_food_notification,
+                "رزرو خودکار الان",
+                oneTapPendingIntent
+            )
+            .setAutoCancel(true)
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .build()
+
+        NotificationManagerCompat.from(context).notify(
+            AUTO_RESERVE_ONETAP_NOTIFICATION_ID,
+            notification
+        )
+    }
+
+    fun cancelOneTapAutoReserveNotification(context: Context) {
+        NotificationManagerCompat.from(context).cancel(AUTO_RESERVE_ONETAP_NOTIFICATION_ID)
     }
 
     private fun createMainPendingIntent(context: Context): PendingIntent {
