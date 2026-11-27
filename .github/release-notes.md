@@ -1,25 +1,23 @@
-### تغییرات نسخه ۲.۲.۰ (`v2.2.0`)
+### تغییرات نسخه ۲.۳.۰ (`v2.3.0`)
 
-- **افزودن بخش ورزشی (استخر و باشگاه بدنسازی):**
-  - شناسایی خودکار گروه‌های استخر و بدنسازی متناسب با جنسیت کاربر از `food.aut.ac.ir` (مانند `استخر پسران` و `بدنسازی پسران`) و نمایش سانس‌ها، ظرفیت باز/بسته و مبالغ در تقویم شمسی.
-  - افزودن فیلتر **«استخر و باشگاه»** در نوار فیلترهای بالای تقویم.
-- **دو جفت رنگ مجزا روی تقویم برای بخش‌های ورزشی:**
-  - **استخر:** فیروزه‌ای تیره (رزروشده) / فیروزه‌ای روشن (قابل رزرو)
-  - **باشگاه بدنسازی:** بنفش پررنگ (رزروشده) / یاسی روشن (قابل رزرو)
-  - به‌روزرسانی راهنمای رنگ‌های زیر تقویم برای تشخیص سریع ۸ وضعیت مختلف (غذا، استخر، باشگاه، کورسز و رویداد شخصی).
-- **قابلیت رزرو و لغو رزرو مستقیم از داخل اپلیکیشن:**
-  - افزودن دکمه **«رزرو»** و **«لغو رزرو»** برای آیتم‌های بازِ هر دو بخش **سلف‌های غذا** و **استخر/باشگاه بدنسازی**.
-  - نمایش پنجره **تأیید دو مرحله‌ای (`AlertDialog`)** با جزئیات محل، عنوان، سانس/وعده، تاریخ و مبلغ پیش از ارسال درخواست به سرور (`POST /Reserves/Index`) همراه با به‌روزرسانی آنی اعتبار کیف پول.
-- **مهاجرت ایمن دیتابیس (`Room v7`):** افزودن `Migration(6, 7)` بدون از دست رفتن رویدادهای دستی و ددلاین‌ها، و ایزوله‌سازی پایش چهارشنبه برای سلف‌های غذا.
+- **امضای دیجیتال ثابت و دائمی (`Release Signing Keystore`):**
+  - تمام ریلیزهای گیت‌هاب از این نسخه به بعد با یک کلید امضای ثابت و رمزنگاری‌شده در GitHub Secrets ساخته می‌شوند تا **آپدیت‌های بعدی مستقیم روی نسخه قبلی بدون نیاز به Uninstall و بدون حذف داده‌ها نصب شوند**.
+  - *(نکته مهم فقط برای همین یک بار: اگر نسخه `2.2.0` یا قدیمی‌تر با امضای موقت debug روی گوشی شما نصب است، فقط همین یک بار آن را حذف و `v2.3.0` را نصب کنید؛ از این نسخه به بعد تمام آپدیت‌ها مستقیم جایگزین قبلی می‌شوند.)*
+- **بررسی خودکار آپدیت و نصب مستقیم از داخل اپ:**
+  - بررسی خودکار آخرین ریلیز روی گیت‌هاب (`GitHub Releases API`) هنگام باز کردن اپ و همچنین دکمه **«بررسی نسخه جدید از گیت‌هاب»** در صفحه تنظیمات.
+  - نمایش پنجره آپدیت همراه با تغییرات نسخه، حجم فایل، نوار پیشرفت دانلود (`%`) و باز کردن خودکار نصب‌کننده اندروید (`FileProvider` + `REQUEST_INSTALL_PACKAGES`) با پشتیبانی از راهنمایی مجوز نصب از منابع ناشناس.
+
+- **رفع باگ تایید رزرو و به‌روزرسانی وضعیت هفته هدف:**
+  - پشتیبانی از فرمت `message.push(...)` سرور برای نمایش دقیق پیام موفقیت یا خطای `food.aut.ac.ir` هنگام رزرو و لغو رزرو.
+  - همگام‌سازی اجباری هفته دقیق تاریخ انتخاب‌شده پس از ثبت رزرو/لغو تا وضعیت «رزرو شده» و مبلغ اعتبار بلافاصله روی تقویم منعکس شوند.
 
 ---
 
-### What's New in v2.2.0
+### What's New in v2.3.0
 
-- **Sports Facilities Support (Pool & Gym):** Automatically discovers Pool & Gym `PersonGroup`s from `food.aut.ac.ir` and displays sessions, pricing, and reservation state in the Jalali calendar alongside a dedicated **"استخر و باشگاه"** filter chip.
-- **Two Dedicated Color Pairs:** Distinct reserved/open calendar indicators for **Pool** (deep cyan / light cyan) and **Gym** (deep purple / lavender).
-- **In-App Reserve & Cancel:** Interactive **Reserve / Cancel** buttons on open food and sports slots backed by a confirmation dialog, `POST /Reserves/Index`, and live credit refresh.
-- **Safe Schema Upgrade (`Room v7`):** Preserves existing deadlines and manual events cleanly via `Migration(6, 7)`.
+- **Consistent Release Signing Keystore:** All official GitHub Releases are now signed with a single permanent Release Keystore stored securely in GitHub Secrets so **all future updates upgrade seamlessly in-place without uninstalling**. *(One-time note: if you are upgrading from `v2.2.0` or earlier debug builds, uninstall once before installing `v2.3.0`; all updates from `v2.3.0` onward will install cleanly in-place.)*
+- **In-App Update Checker & Installer:** Checks `releases/latest` on GitHub on startup and manually from Settings, displays changelog notes and live download progress, and launches Android's package installer directly via `FileProvider` + `REQUEST_INSTALL_PACKAGES`.
+- **Reservation Confirmation & State Sync Fix:** Properly parses `message.push(...)` server responses and re-fetches the target week schedule after `/Reserves/Index` so confirmed reservations and updated balances appear immediately on the calendar.
 
 ---
 *ساخته‌شده با Vibe Coding توسط **Gemini 4 Hydrogen** در **Antigravity** — خوشحال می‌شوم ایده‌ها و باگ‌ها را از طریق دایرکت تلگرام یا Issue به اشتراک بگذارید!*

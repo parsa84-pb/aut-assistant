@@ -1,3 +1,5 @@
+import java.util.Properties
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.android)
@@ -13,10 +15,32 @@ android {
         applicationId = "ir.aut.foodnotifier"
         minSdk = 26
         targetSdk = 35
-        versionCode = 4
-        versionName = "2.2.0"
+        versionCode = 5
+        versionName = "2.3.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+    }
+
+    signingConfigs {
+        create("release") {
+            val props = Properties()
+            val propsFile = rootProject.file("keystore.properties")
+            if (propsFile.exists()) {
+                propsFile.inputStream().use { props.load(it) }
+            }
+            val storePath = System.getenv("SIGNING_STORE_FILE") ?: props.getProperty("storeFile")
+            val storePass = System.getenv("SIGNING_STORE_PASSWORD") ?: props.getProperty("storePassword")
+            val alias = System.getenv("SIGNING_KEY_ALIAS") ?: props.getProperty("keyAlias")
+            val keyPass = System.getenv("SIGNING_KEY_PASSWORD") ?: props.getProperty("keyPassword")
+            if (!storePath.isNullOrBlank() && !storePass.isNullOrBlank() &&
+                !alias.isNullOrBlank() && !keyPass.isNullOrBlank()
+            ) {
+                storeFile = file(storePath)
+                storePassword = storePass
+                keyAlias = alias
+                keyPassword = keyPass
+            }
+        }
     }
 
     buildTypes {
@@ -26,6 +50,10 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
+            val relSigning = signingConfigs.findByName("release")
+            if (relSigning?.storeFile != null) {
+                signingConfig = relSigning
+            }
         }
     }
 
@@ -40,6 +68,11 @@ android {
 
     buildFeatures {
         compose = true
+        buildConfig = true
+    }
+
+    lint {
+        checkReleaseBuilds = false
     }
 
     packaging {

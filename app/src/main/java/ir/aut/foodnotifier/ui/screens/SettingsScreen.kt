@@ -22,11 +22,13 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.School
+import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Switch
@@ -42,11 +44,13 @@ import ir.aut.foodnotifier.data.model.AppThemeMode
 import ir.aut.foodnotifier.data.model.AppThemePalette
 import ir.aut.foodnotifier.data.model.Gender
 import ir.aut.foodnotifier.ui.MainUiState
+import ir.aut.foodnotifier.ui.UpdateUiState
 import ir.aut.foodnotifier.util.JalaliCalendar
 
 @Composable
 fun SettingsScreen(
     state: MainUiState,
+    updateState: UpdateUiState,
     onSelectThemeMode: (AppThemeMode) -> Unit,
     onSelectThemePalette: (AppThemePalette) -> Unit,
     onUpdateGender: (Gender) -> Unit,
@@ -58,6 +62,7 @@ fun SettingsScreen(
     onToggleWednesdayWatcher: (Boolean) -> Unit,
     onToggleCoursesSync: (Boolean) -> Unit,
     onRescanCoursesPdfs: () -> Unit,
+    onCheckForUpdates: () -> Unit,
     onLogout: () -> Unit
 ) {
     LazyColumn(
@@ -321,6 +326,54 @@ fun SettingsScreen(
                                 color = MaterialTheme.colorScheme.primary
                             )
                         }
+                    }
+                }
+            }
+        }
+
+        item {
+            Card(shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.padding(14.dp)) {
+                    Text(
+                        text = "نسخه برنامه و بروزرسانی (${JalaliCalendar.toPersianDigits(updateState.currentVersion)})",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Text(
+                        text = "نسخه‌های جدید از GitHub Releases بررسی شده و مستقیم از داخل اپ قابل دانلود و نصب هستند.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    if (updateState.isChecking) {
+                        Spacer(modifier = Modifier.height(8.dp))
+                        LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                    }
+                    updateState.statusMessage?.let { msg ->
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Text(
+                            text = msg,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                    updateState.errorMessage?.let { err ->
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Text(
+                            text = err,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.error
+                        )
+                    }
+                    Spacer(modifier = Modifier.height(8.dp))
+                    OutlinedButton(
+                        onClick = onCheckForUpdates,
+                        enabled = !updateState.isChecking && !updateState.isDownloading,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Icon(Icons.Default.SystemUpdate, contentDescription = null)
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("بررسی نسخه جدید از گیت‌هاب")
                     }
                 }
             }

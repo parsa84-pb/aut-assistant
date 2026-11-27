@@ -17,7 +17,7 @@ on:
         default: false
         type: boolean
       release_tag:
-        description: 'Tag name when manually creating a release (e.g. v2.0.1)'
+        description: 'Tag name when manually creating a release (e.g. v2.3.0)'
         required: false
         default: ''
         type: string
@@ -47,11 +47,34 @@ jobs:
           sed -i 's/\r$//' gradlew
           chmod +x gradlew
 
+      - name: Configure release signing
+        env:
+          KEYSTORE_B64: ${{ secrets.SIGNING_KEYSTORE_BASE64 }}
+        run: |
+          if [ -n "$KEYSTORE_B64" ]; then
+            echo "$KEYSTORE_B64" | base64 --decode > "${{ runner.temp }}/aut-assistant-release.jks"
+            echo "SIGNING_STORE_FILE=${{ runner.temp }}/aut-assistant-release.jks" >> "$GITHUB_ENV"
+            echo "USE_RELEASE_BUILD=true" >> "$GITHUB_ENV"
+          else
+            echo "USE_RELEASE_BUILD=false" >> "$GITHUB_ENV"
+          fi
+
       - name: Run unit tests
         run: ./gradlew testDebugUnitTest
 
-      - name: Build installable APK
-        run: ./gradlew assembleDebug
+      - name: Build APK
+        env:
+          SIGNING_STORE_PASSWORD: ${{ secrets.SIGNING_STORE_PASSWORD }}
+          SIGNING_KEY_ALIAS: ${{ secrets.SIGNING_KEY_ALIAS }}
+          SIGNING_KEY_PASSWORD: ${{ secrets.SIGNING_KEY_PASSWORD }}
+        run: |
+          if [ "$USE_RELEASE_BUILD" = "true" ]; then
+            ./gradlew assembleRelease
+            cp app/build/outputs/apk/release/app-release.apk release_input.apk
+          else
+            ./gradlew assembleDebug
+            cp app/build/outputs/apk/debug/app-debug.apk release_input.apk
+          fi
 
       - name: Prepare APK filename
         id: meta
@@ -69,7 +92,7 @@ jobs:
           fi
           mkdir -p release
           APK_PATH="release/aut-assistant-${TAG_NAME}.apk"
-          cp app/build/outputs/apk/debug/app-debug.apk "$APK_PATH"
+          mv release_input.apk "$APK_PATH"
           echo "version=$VERSION_NAME" >> "$GITHUB_OUTPUT"
           echo "tag=$TAG_NAME" >> "$GITHUB_OUTPUT"
           echo "apk_path=$APK_PATH" >> "$GITHUB_OUTPUT"

@@ -335,8 +335,20 @@ class AutFoodClient {
 
             val responseHtml = executeAjaxPost(RESERVE_SUBMIT_URL, body)
             val (success, serverMsg, updatedCredit) = AutFoodParser.parseReserveActionResponse(responseHtml)
-            val parsedWeek = AutFoodParser.parseWeekHtml(responseHtml, caf)
-                .takeIf { it.weekDates.isNotEmpty() }
+            var parsedWeek = AutFoodParser.parseWeekHtml(responseHtml, caf)
+                .takeIf { it.weekDates.contains(item.jalaliDate) }
+
+            // If /Reserves/Index returned a different week cursor (e.g. Week 0), explicitly re-fetch the target week
+            if (parsedWeek == null) {
+                val freshInitial = runCatching { fetchReservePageHtmlLocked(config, caf) }.getOrNull()
+                if (freshInitial != null) {
+                    val freshTargetHtml = locateWeekHtmlContainingDateLocked(caf, item.jalaliDate, freshInitial)
+                    if (freshTargetHtml != null) {
+                        parsedWeek = AutFoodParser.parseWeekHtml(freshTargetHtml, caf)
+                            .takeIf { it.weekDates.isNotEmpty() }
+                    }
+                }
+            }
 
             ReserveMutationResult(
                 success = success,

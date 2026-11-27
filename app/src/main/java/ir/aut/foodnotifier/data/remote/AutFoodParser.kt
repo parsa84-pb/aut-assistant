@@ -387,7 +387,8 @@ object AutFoodParser {
 
         val isReserved = checkbox.hasAttr("checked") ||
             checkbox.attr("data-prechecked").equals("True", ignoreCase = true) ||
-            reserveRecordId > 0L
+            reserveRecordId > 0L ||
+            (checkbox.attr("data-precount").trim().toIntOrNull() ?: 0) > 0
 
         val isEnabled = !checkbox.hasAttr("disabled")
         val reservedCount = checkbox.attr("data-precount").toIntOrNull() ?: if (isReserved) 1 else 0
@@ -502,10 +503,20 @@ object AutFoodParser {
         val scriptsText = doc.select("script").joinToString("\n") { it.data() }
         val rawBody = if (scriptsText.isNotBlank()) scriptsText else html
 
-        val msg0 = Regex("""message\s*\[\s*0\s*]\s*=\s*(['"])(.*?)\1""")
+        // Primary format used by food.aut.ac.ir:
+        // var message = new Array(); message.push("..."); message.push("true");
+        val pushed = Regex("""message\s*\.\s*push\s*\(\s*(['"])(.*?)\1\s*\)""", RegexOption.DOT_MATCHES_ALL)
+            .findAll(rawBody)
+            .map { it.groupValues[2].trim() }
+            .toList()
+
+        val bracketMsg0 = Regex("""message\s*\[\s*0\s*]\s*=\s*(['"])(.*?)\1""")
             .find(rawBody)?.groupValues?.getOrNull(2)?.trim().orEmpty()
-        val msg1 = Regex("""message\s*\[\s*1\s*]\s*=\s*(['"])(.*?)\1""")
+        val bracketMsg1 = Regex("""message\s*\[\s*1\s*]\s*=\s*(['"])(.*?)\1""")
             .find(rawBody)?.groupValues?.getOrNull(2)?.trim().orEmpty()
+
+        val msg0 = pushed.getOrNull(0)?.takeIf { it.isNotBlank() } ?: bracketMsg0
+        val msg1 = pushed.getOrNull(1)?.takeIf { it.isNotBlank() } ?: bracketMsg1
 
         val success = msg1.equals("true", ignoreCase = true)
         val creditRaw = doc.selectFirst("#reserveCredit, #headerCredit")?.text()?.trim().orEmpty()

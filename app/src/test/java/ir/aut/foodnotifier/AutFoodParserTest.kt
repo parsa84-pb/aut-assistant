@@ -231,13 +231,25 @@ class AutFoodParserTest {
         val responseHtml = """
             <span id="reserveCredit">420,000</span>
             <script>
-              message[0] = 'ثبت با موفقیت انجام شد';
-              message[1] = 'true';
+              var message = new Array();
+              message.push("ثبت با موفقیت انجام شد");
+              message.push("true");
             </script>
         """.trimIndent()
         val (ok, msg, credit) = AutFoodParser.parseReserveActionResponse(responseHtml)
         assertTrue(ok)
         assertEquals("ثبت با موفقیت انجام شد", msg)
         assertEquals("420,000 ریال", credit)
+
+        val errHtml = """
+            <script>
+              var message = new Array();
+              message.push("ثبت با مشکل مواجه شده است لطفا دوباره امتحان کنید");
+              message.push("false");
+            </script>
+        """.trimIndent()
+        val (failOk, failMsg, _) = AutFoodParser.parseReserveActionResponse(errHtml)
+        assertFalse(failOk)
+        assertEquals("ثبت با مشکل مواجه شده است لطفا دوباره امتحان کنید", failMsg)
     }
 }

@@ -31,8 +31,9 @@
 - **بهینه‌سازی سرعت و حذف فایل‌های درسی:** فایل‌های اسکن‌شده در دیتابیس Room کش می‌شوند تا در دفعات بعدی دوباره دانلود نشوند؛ همچنین فایل‌های اسلاید و جزوه (`Lec`، `Lecture`، `Slide`، `Sol`، `جزوه`، `حل تمرین` و...) پیش از دانلود نادیده گرفته می‌شوند.
 - **نوتیفیکیشن ددلاین از روز قبل:** ارسال یادآور برای ددلاین‌های تحویل‌نشده و رویدادهای دستی هم در **روز قبل (فردا)** و هم در **همان روز**.
 
-### ۳. تقویم شخصی و شخصی‌سازی ظاهر
+### ۳. تقویم شخصی، آپدیت خودکار و شخصی‌سازی ظاهر
 - **رویداد دستی:** امکان ثبت و حذف رویداد شخصی روی هر تاریخ شمسی در تقویم.
+- **بررسی و نصب آپدیت از داخل اپ:** بررسی خودکار آخرین ریلیز گیت‌هاب (`GitHub Releases API`)، دانلود مستقیم APK با امضای ثابت و نصب بدون نیاز به حذف نسخه قبلی.
 - **پوسته و تم‌های رنگی:** پشتیبانی از حالت **روشن، تیره و هماهنگ با سیستم** به همراه ۵ پالت رنگی (سبز امیرکبیر، آبی کلاسیک، بنفش مدرن، نارنجی گرم و زرشکی).
 
 ---
@@ -107,8 +108,9 @@
   - Parses deadlines embedded in PDFs, folders, and announcements (including RTL Persian / XeLaTeX PDFs via `pdfbox-android`), automatically skipping lecture slides/handouts (`Lec`, `Lecture`, `Slide`, `Sol`, `جزوه`, `حل تمرین`, etc.) and caching scanned files in Room to avoid redundant downloads.
   - Clean single-line deadline snippet extraction (`buildCleanSnippet`) with corrupted-glyph detection (`looksCorruptedPdfText`) so broken PDF question text never clutters deadline cards.
   - **Day-Before Deadline Alerts:** Sends reminders starting one day before (`tomorrow` + `today`) for unsubmitted course deadlines and manual events.
-- **Manual Events & Customization:**
+- **Manual Events, Self-Updater & Customization:**
   - Add and delete custom manual events on any Jalali calendar date.
+  - **In-App GitHub Updater:** Automatically checks `releases/latest` on GitHub, downloads consistently signed Release APKs, and launches in-place installation via `FileProvider`.
   - Light / Dark / System modes plus 5 color palettes (`Emerald`, `Blue`, `Purple`, `Amber`, `Crimson`).
 
 ### ⚙️ How It Works (From HTTP Request to UI Rendering)
