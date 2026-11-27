@@ -341,7 +341,7 @@ fun SettingsScreen(
                     )
                     Spacer(modifier = Modifier.height(6.dp))
                     Text(
-                        text = "نسخه‌های جدید از GitHub Releases بررسی شده و مستقیم از داخل اپ قابل دانلود و نصب هستند.",
+                        text = "نسخه‌های جدید از GitHub Releases بررسی شده و با یک لمس از مرورگر قابل دانلود و نصب روی نسخه فعلی هستند.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -368,7 +368,7 @@ fun SettingsScreen(
                     Spacer(modifier = Modifier.height(8.dp))
                     OutlinedButton(
                         onClick = onCheckForUpdates,
-                        enabled = !updateState.isChecking && !updateState.isDownloading,
+                        enabled = !updateState.isChecking,
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Icon(Icons.Default.SystemUpdate, contentDescription = null)

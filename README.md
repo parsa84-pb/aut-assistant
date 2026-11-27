@@ -33,7 +33,7 @@
 
 ### ۳. تقویم شخصی، آپدیت خودکار و شخصی‌سازی ظاهر
 - **رویداد دستی:** امکان ثبت و حذف رویداد شخصی روی هر تاریخ شمسی در تقویم.
-- **بررسی و نصب آپدیت از داخل اپ:** بررسی خودکار آخرین ریلیز گیت‌هاب (`GitHub Releases API`)، دانلود مستقیم APK با امضای ثابت و نصب بدون نیاز به حذف نسخه قبلی.
+- **بررسی و دانلود آپدیت از داخل اپ:** بررسی خودکار آخرین ریلیز گیت‌هاب (`GitHub Releases API`)، نمایش تغییرات نسخه و دانلود با یک لمس از مرورگر با امضای ثابت جهت نصب مستقیم روی نسخه قبلی.
 - **پوسته و تم‌های رنگی:** پشتیبانی از حالت **روشن، تیره و هماهنگ با سیستم** به همراه ۵ پالت رنگی (سبز امیرکبیر، آبی کلاسیک، بنفش مدرن، نارنجی گرم و زرشکی).
 
 ---
@@ -110,7 +110,7 @@
   - **Day-Before Deadline Alerts:** Sends reminders starting one day before (`tomorrow` + `today`) for unsubmitted course deadlines and manual events.
 - **Manual Events, Self-Updater & Customization:**
   - Add and delete custom manual events on any Jalali calendar date.
-  - **In-App GitHub Updater:** Automatically checks `releases/latest` on GitHub, downloads consistently signed Release APKs, and launches in-place installation via `FileProvider`.
+  - **In-App GitHub Update Checker:** Automatically checks `releases/latest` on GitHub, displays release notes, and opens direct browser download for consistently signed APKs that upgrade seamlessly in-place.
   - Light / Dark / System modes plus 5 color palettes (`Emerald`, `Blue`, `Purple`, `Amber`, `Crimson`).
 
 ### ⚙️ How It Works (From HTTP Request to UI Rendering)

@@ -2,17 +2,12 @@ package ir.aut.foodnotifier.data.remote
 
 import android.content.Context
 import android.content.Intent
-import android.os.Build
-import android.provider.Settings
-import androidx.core.content.FileProvider
 import androidx.core.net.toUri
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.json.JSONObject
-import java.io.File
-import java.io.FileOutputStream
 import java.io.IOException
 import java.util.concurrent.TimeUnit
 
@@ -33,13 +28,6 @@ object AppUpdateManager {
     private val apiClient = OkHttpClient.Builder()
         .connectTimeout(10, TimeUnit.SECONDS)
         .readTimeout(15, TimeUnit.SECONDS)
-        .build()
-
-    private val downloadClient = OkHttpClient.Builder()
-        .followRedirects(true)
-        .followSslRedirects(true)
-        .connectTimeout(20, TimeUnit.SECONDS)
-        .readTimeout(60, TimeUnit.SECONDS)
         .build()
 
     suspend fun fetchLatestReleaseIfNewer(currentVersion: String): AppReleaseInfo? =
@@ -126,90 +114,6 @@ object AppUpdateManager {
             .substringBefore('+')
         return clean.split('.')
             .mapNotNull { seg -> seg.filter { it.isDigit() }.toIntOrNull() }
-    }
-
-    suspend fun downloadApk(
-        context: Context,
-        downloadUrl: String,
-        versionName: String,
-        onProgress: (Int) -> Unit
-    ): File = withContext(Dispatchers.IO) {
-        val updatesDir = File(context.cacheDir, "updates").apply { mkdirs() }
-        updatesDir.listFiles()?.forEach { old -> runCatching { old.delete() } }
-
-        val safeVersion = versionName.replace(Regex("""[^A-Za-z0-9._-]"""), "_")
-        val targetFile = File(updatesDir, "aut-assistant-$safeVersion.apk")
-
-        val req = Request.Builder()
-            .url(downloadUrl)
-            .get()
-            .header("User-Agent", "AUT-Assistant-Android")
-            .build()
-
-        downloadClient.newCall(req).execute().use { resp ->
-            if (!resp.isSuccessful) {
-                throw IOException("خطا در دانلود فایل آپدیت (HTTP ${resp.code})")
-            }
-            val respBody = resp.body ?: throw IOException("فایل آپدیت خالی دریافت شد.")
-            val totalBytes = respBody.contentLength()
-            var downloaded = 0L
-            var lastReported = -1
-
-            respBody.byteStream().use { input ->
-                FileOutputStream(targetFile).use { output ->
-                    val buffer = ByteArray(16 * 1024)
-                    while (true) {
-                        val read = input.read(buffer)
-                        if (read == -1) break
-                        output.write(buffer, 0, read)
-                        downloaded += read
-                        if (totalBytes > 0L) {
-                            val pct = ((downloaded * 100L) / totalBytes).toInt().coerceIn(0, 100)
-                            if (pct != lastReported) {
-                                lastReported = pct
-                                onProgress(pct)
-                            }
-                        }
-                    }
-                    output.flush()
-                }
-            }
-        }
-        onProgress(100)
-        targetFile
-    }
-
-    fun canRequestPackageInstalls(context: Context): Boolean {
-        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            context.packageManager.canRequestPackageInstalls()
-        } else {
-            true
-        }
-    }
-
-    fun openInstallPermissionSettings(context: Context) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val intent = Intent(
-                Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
-                "package:${context.packageName}".toUri()
-            ).apply {
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            }
-            context.startActivity(intent)
-        }
-    }
-
-    fun launchApkInstaller(context: Context, apkFile: File) {
-        val uri = FileProvider.getUriForFile(
-            context,
-            "${context.packageName}.fileprovider",
-            apkFile
-        )
-        val intent = Intent(Intent.ACTION_VIEW).apply {
-            setDataAndType(uri, "application/vnd.android.package-archive")
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION)
-        }
-        context.startActivity(intent)
     }
 
     fun openUrlInBrowser(context: Context, url: String) {

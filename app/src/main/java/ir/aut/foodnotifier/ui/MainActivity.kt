@@ -219,13 +219,10 @@ private fun AutFoodRoot(
 
     updateState.availableRelease?.let { release ->
         UpdateAvailableDialog(
-            updateState = updateState,
             releaseTag = release.tagName,
             releaseNotes = release.releaseNotes,
             sizeBytes = release.apkSizeBytes,
-            onDownloadOrInstall = viewModel::downloadAndInstallUpdate,
-            onOpenPermissionSettings = viewModel::openInstallPermissionSettings,
-            onRetryInstall = viewModel::retryInstallDownloadedApk,
+            onDownloadApk = viewModel::downloadUpdateInBrowser,
             onOpenInBrowser = viewModel::openUpdateInBrowser,
             onDismiss = viewModel::dismissUpdateDialog
         )
@@ -234,13 +231,10 @@ private fun AutFoodRoot(
 
 @Composable
 private fun UpdateAvailableDialog(
-    updateState: UpdateUiState,
     releaseTag: String,
     releaseNotes: String,
     sizeBytes: Long,
-    onDownloadOrInstall: () -> Unit,
-    onOpenPermissionSettings: () -> Unit,
-    onRetryInstall: () -> Unit,
+    onDownloadApk: () -> Unit,
     onOpenInBrowser: () -> Unit,
     onDismiss: () -> Unit
 ) {
@@ -249,9 +243,7 @@ private fun UpdateAvailableDialog(
     } else null
 
     AlertDialog(
-        onDismissRequest = {
-            if (!updateState.isDownloading) onDismiss()
-        },
+        onDismissRequest = onDismiss,
         title = {
             Text("نسخه جدید منتشر شد (${JalaliCalendar.toPersianDigits(releaseTag)})")
         },
@@ -274,79 +266,19 @@ private fun UpdateAvailableDialog(
                         style = MaterialTheme.typography.bodySmall
                     )
                 }
-                if (updateState.isDownloading) {
-                    HorizontalDivider()
-                    Text(
-                        text = "در حال دانلود آپدیت... ${JalaliCalendar.toPersianDigits(updateState.downloadProgress.toString())}٪",
-                        style = MaterialTheme.typography.labelMedium
-                    )
-                    LinearProgressIndicator(
-                        progress = { (updateState.downloadProgress / 100f).coerceIn(0f, 1f) },
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                }
-                if (updateState.needsUnknownSourcesPermission) {
-                    Surface(
-                        color = MaterialTheme.colorScheme.secondaryContainer,
-                        shape = RoundedCornerShape(10.dp),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Column(modifier = Modifier.padding(10.dp)) {
-                            Text(
-                                text = "برای نصب مستقیم آپدیت، لطفاً اجازه «نصب از منابع ناشناس» را برای دستیار امیرکبیر فعال کرده و سپس «ادامه نصب» را بزنید.",
-                                style = MaterialTheme.typography.bodySmall
-                            )
-                            Spacer(modifier = Modifier.height(6.dp))
-                            TextButton(onClick = onOpenPermissionSettings) {
-                                Text("باز کردن تنظیمات مجوز نصب")
-                            }
-                        }
-                    }
-                }
-                updateState.errorMessage?.let { err ->
-                    Surface(
-                        color = MaterialTheme.colorScheme.errorContainer,
-                        shape = RoundedCornerShape(10.dp),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Text(
-                            text = err,
-                            color = MaterialTheme.colorScheme.onErrorContainer,
-                            style = MaterialTheme.typography.bodySmall,
-                            modifier = Modifier.padding(10.dp)
-                        )
-                    }
-                }
             }
         },
         confirmButton = {
-            if (updateState.needsUnknownSourcesPermission) {
-                Button(onClick = onRetryInstall) {
-                    Text("ادامه نصب")
-                }
-            } else {
-                Button(
-                    onClick = onDownloadOrInstall,
-                    enabled = !updateState.isDownloading
-                ) {
-                    Text(
-                        if (updateState.downloadedApkPath != null) "نصب نسخه دانلودشده" else "دانلود و نصب"
-                    )
-                }
+            Button(onClick = onDownloadApk) {
+                Text("دانلود فایل APK")
             }
         },
         dismissButton = {
             Column {
-                TextButton(
-                    onClick = onOpenInBrowser,
-                    enabled = !updateState.isDownloading
-                ) {
-                    Text("گیت‌هاب")
+                TextButton(onClick = onOpenInBrowser) {
+                    Text("صفحه ریلیز گیت‌هاب")
                 }
-                TextButton(
-                    onClick = onDismiss,
-                    enabled = !updateState.isDownloading
-                ) {
+                TextButton(onClick = onDismiss) {
                     Text("بعداً")
                 }
             }

@@ -74,12 +74,8 @@ data class UpdateUiState(
     val currentVersion: String = BuildConfig.VERSION_NAME,
     val availableRelease: AppReleaseInfo? = null,
     val isChecking: Boolean = false,
-    val isDownloading: Boolean = false,
-    val downloadProgress: Int = 0,
-    val downloadedApkPath: String? = null,
     val statusMessage: String? = null,
-    val errorMessage: String? = null,
-    val needsUnknownSourcesPermission: Boolean = false
+    val errorMessage: String? = null
 )
 
 class MainViewModel(application: Application) : AndroidViewModel(application) {
@@ -553,7 +549,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun checkForUpdates(manual: Boolean = true) {
-        if (_updateState.value.isChecking || _updateState.value.isDownloading) return
+        if (_updateState.value.isChecking) return
         viewModelScope.launch {
             _updateState.value = _updateState.value.copy(
                 isChecking = true,
@@ -568,11 +564,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     _updateState.value = _updateState.value.copy(
                         isChecking = false,
                         availableRelease = release,
-                        downloadedApkPath = null,
-                        needsUnknownSourcesPermission = false,
                         errorMessage = null,
                         statusMessage = if (release != null) {
-                            "نسخه جدید ${release.tagName} آماده نصب است."
+                            "نسخه جدید ${release.tagName} آماده دانلود است."
                         } else if (manual) {
                             "شما از آخرین نسخه (${JalaliCalendar.toPersianDigits(currentVer)}) استفاده می‌کنید."
                         } else {
@@ -595,83 +589,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun downloadAndInstallUpdate() {
+    fun downloadUpdateInBrowser() {
         val release = _updateState.value.availableRelease ?: return
-        if (_updateState.value.isDownloading) return
-
-        val existingPath = _updateState.value.downloadedApkPath
-        if (!existingPath.isNullOrBlank() && File(existingPath).exists()) {
-            triggerApkInstall(File(existingPath))
-            return
-        }
-
-        if (release.apkDownloadUrl.isBlank()) {
-            openUpdateInBrowser()
-            return
-        }
-
-        viewModelScope.launch {
-            _updateState.value = _updateState.value.copy(
-                isDownloading = true,
-                downloadProgress = 0,
-                errorMessage = null,
-                needsUnknownSourcesPermission = false
-            )
-            runCatching {
-                AppUpdateManager.downloadApk(
-                    context = app,
-                    downloadUrl = release.apkDownloadUrl,
-                    versionName = release.versionName
-                ) { pct ->
-                    _updateState.value = _updateState.value.copy(downloadProgress = pct)
-                }
-            }.fold(
-                onSuccess = { file ->
-                    _updateState.value = _updateState.value.copy(
-                        isDownloading = false,
-                        downloadProgress = 100,
-                        downloadedApkPath = file.absolutePath
-                    )
-                    triggerApkInstall(file)
-                },
-                onFailure = { err ->
-                    _updateState.value = _updateState.value.copy(
-                        isDownloading = false,
-                        errorMessage = err.message ?: "خطا در دانلود فایل آپدیت."
-                    )
-                }
-            )
-        }
-    }
-
-    fun retryInstallDownloadedApk() {
-        val path = _updateState.value.downloadedApkPath ?: return
-        val file = File(path)
-        if (file.exists()) {
-            triggerApkInstall(file)
-        } else {
-            _updateState.value = _updateState.value.copy(downloadedApkPath = null)
-            downloadAndInstallUpdate()
-        }
-    }
-
-    private fun triggerApkInstall(file: File) {
-        if (!AppUpdateManager.canRequestPackageInstalls(app)) {
-            _updateState.value = _updateState.value.copy(needsUnknownSourcesPermission = true)
-            return
-        }
-        _updateState.value = _updateState.value.copy(needsUnknownSourcesPermission = false)
-        runCatching {
-            AppUpdateManager.launchApkInstaller(app, file)
-        }.onFailure { err ->
-            _updateState.value = _updateState.value.copy(
-                errorMessage = err.message ?: "باز کردن نصب‌کننده اندروید ناموفق بود."
-            )
-        }
-    }
-
-    fun openInstallPermissionSettings() {
-        AppUpdateManager.openInstallPermissionSettings(app)
+        val url = release.apkDownloadUrl.ifBlank { release.htmlUrl }
+        AppUpdateManager.openUrlInBrowser(app, url)
     }
 
     fun openUpdateInBrowser() {
@@ -683,7 +604,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun dismissUpdateDialog() {
         _updateState.value = _updateState.value.copy(
             availableRelease = null,
-            needsUnknownSourcesPermission = false,
             errorMessage = null
         )
     }
