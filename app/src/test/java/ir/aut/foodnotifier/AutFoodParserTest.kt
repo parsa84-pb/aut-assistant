@@ -1,6 +1,7 @@
 package ir.aut.foodnotifier
 
 import ir.aut.foodnotifier.data.model.Cafeteria
+import ir.aut.foodnotifier.data.model.FacilityType
 import ir.aut.foodnotifier.data.model.Gender
 import ir.aut.foodnotifier.data.remote.AutFoodParser
 import org.junit.Assert.assertEquals
@@ -173,5 +174,70 @@ class AutFoodParserTest {
         val cfg2 = AutFoodParser.parseReservesPageConfig(htmlJqueryPost)
         assertEquals("personGroupId", cfg2.personGroupParamName)
         assertEquals("selectedRestaurantId", cfg2.restaurantParamName)
+    }
+
+    @Test
+    fun `parses sports pool and gym slots and builds reserve payloads`() {
+        val poolHtml = """
+            <div class="PhoneView" style="display: block;">
+              <div class="dayContainer">
+                <span class="day">شنبه</span>
+                <span class="date">1405/09/07</span>
+              </div>
+              <div style="display: flex;">
+                <div class="reserveFoodMeal">
+                  <span class="TimeMeal">سانس 15:00 - 13:00</span>
+                </div>
+                <div id="MealDiv" class="WeekMeal">
+                  <label class="reserveFoodType">تربیت بدنی</label>
+                  <div class="foodMainCnt">
+                    <div class="reserveFoodFoodDiv">
+                      <input type="checkbox" class="reserveFoodCheckBox"
+                        id="rr0fp29dd2026_11_28ppp00-00dt2026_11_28ppp00-00me21dm21fo366ftf2026_11_07ppp13-00ftt2026_11_07ppp15-00gff2026_11_07ppp13-00gft2026_11_07ppp15-00rest25---eec31e6f"
+                        data-precount="0" data-prechecked="False">
+                      <label class="reserveFoodCheckBox">
+                        استخر
+                        <span class="reserveFoodType">100,000</span>
+                      </label>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+        """.trimIndent()
+
+        val poolCaf = Cafeteria(
+            id = 25,
+            name = "استخر پسران",
+            personGroupId = 60,
+            facilityType = FacilityType.POOL
+        )
+        val parsed = AutFoodParser.parseWeekHtml(poolHtml, poolCaf)
+        assertEquals(1, parsed.foods.size)
+        val item = parsed.foods[0]
+        assertEquals(FacilityType.POOL, item.facilityType)
+        assertEquals(60, item.personGroupId)
+        assertEquals("سانس 15:00 - 13:00", item.mealName)
+        assertEquals("استخر", item.name)
+        assertEquals(100_000L, item.priceRial)
+        assertTrue(item.isEnabled)
+        assertFalse(item.isReserved)
+
+        val lookupReserve = AutFoodParser.findReservePayloadForItem(poolHtml, item, targetReserved = true)
+        assertNotNull(lookupReserve)
+        assertFalse(lookupReserve!!.alreadyInDesiredState)
+        assertTrue(lookupReserve.dataString.endsWith("tfco1pco0options||diet:0"))
+
+        val responseHtml = """
+            <span id="reserveCredit">420,000</span>
+            <script>
+              message[0] = 'ثبت با موفقیت انجام شد';
+              message[1] = 'true';
+            </script>
+        """.trimIndent()
+        val (ok, msg, credit) = AutFoodParser.parseReserveActionResponse(responseHtml)
+        assertTrue(ok)
+        assertEquals("ثبت با موفقیت انجام شد", msg)
+        assertEquals("420,000 ریال", credit)
     }
 }

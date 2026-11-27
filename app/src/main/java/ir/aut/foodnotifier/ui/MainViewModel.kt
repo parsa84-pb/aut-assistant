@@ -30,6 +30,7 @@ enum class FoodFilterMode(val labelFa: String) {
     ALL("همه"),
     RESERVED_ONLY("رزرو شده"),
     RESERVABLE_ONLY("قابل رزرو"),
+    SPORTS_ONLY("استخر و باشگاه"),
     DEADLINES_ONLY("فقط ددلاین‌ها")
 }
 
@@ -495,6 +496,34 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun deleteManualEvent(id: Long) {
         viewModelScope.launch {
             coursesRepository.deleteManualEvent(id)
+        }
+    }
+
+    fun submitReservation(item: FoodItem, targetReserved: Boolean) {
+        viewModelScope.launch {
+            ephemeralState.value = ephemeralState.value.copy(
+                isLoading = true,
+                errorMessage = null,
+                infoMessage = null
+            )
+            runCatching {
+                repository.submitReservation(item, targetReserved)
+            }.fold(
+                onSuccess = { res ->
+                    ephemeralState.value = ephemeralState.value.copy(
+                        isLoading = false,
+                        errorMessage = if (!res.success) res.message else null,
+                        infoMessage = if (res.success) res.message else null,
+                        settingsVersion = ephemeralState.value.settingsVersion + 1
+                    )
+                },
+                onFailure = { err ->
+                    ephemeralState.value = ephemeralState.value.copy(
+                        isLoading = false,
+                        errorMessage = err.message ?: "خطا در ثبت تغییر رزرو."
+                    )
+                }
+            )
         }
     }
 

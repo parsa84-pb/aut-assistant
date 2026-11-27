@@ -16,12 +16,14 @@
 <a id="persian"></a>
 ## 🇮🇷 معرفی و امکانات (فارسی)
 
-### ۱. سامانه غذا (`food.aut.ac.ir`)
+### ۱. سامانه غذا و بخش‌های ورزشی (`food.aut.ac.ir`)
 - **ورود امن با CAS (`accounts.aut.ac.ir`):** ذخیره نام کاربری و رمز عبور به‌صورت رمزنگاری‌شده فقط روی گوشی خودتان (`EncryptedSharedPreferences`).
 - **تفکیک جنسیت و خطای ایزوله سلف‌ها:** فیلتر کردن سلف‌های برادران/خواهران و نمایش برنامه و رزروها حتی اگر یکی از سلف‌ها یا رستوران‌ها موقتاً خطا بدهد.
+- **استخر و باشگاه بدنسازی با دو جفت رنگ مجزا:** دریافت خودکار سانس‌های استخر (فیروزه‌ای تیره/روشن) و باشگاه بدنسازی (بنفش پررنگ/یاسی) در تقویم شمسی همراه با فیلتر اختصاصی **«استخر و باشگاه»**.
+- **رزرو و لغو رزرو مستقیم (با تأیید کاربر):** امکان رزرو و لغو رزرو غذاهای سلف و سانس‌های ورزشی باز از داخل اپ همراه با دیالوگ تأیید و به‌روزرسانی خودکار اعتبار.
 - **پوشش چند هفته در تقویم شمسی:** نمایش هفته قبل (`-1`)، هفته جاری (`0`)، هفته بعد (`+1`) و دو هفته آینده (`+2`) با وضعیت رزرو، قیمت یارانه‌ای/آزاد و دسته‌بندی سلف.
 - **پایش خودکار منوی چهارشنبه:** هر چهارشنبه از ساعت **۱۰:۰۰ صبح** به‌صورت پیوسته هر **۳۰ دقیقه** منوی سلف‌های فعال را بررسی می‌کند و به‌محض انتشار منوی هفته بعد توسط هر سلف، نوتیفیکیشن اختصاصی آن سلف را می‌فرستد.
-- **یادآور روزانه غذا:** ارسال نوتیفیکیشن صبحانه/ناهار/شام رزروشده در ساعت دلخواه (پیش‌فرض ۰۸:۰۰).
+- **یادآور روزانه غذا و رزروها:** ارسال نوتیفیکیشن وعده‌ها و سانس‌های رزروشده امروز در ساعت دلخواه (پیش‌فرض ۰۸:۰۰).
 
 ### ۲. سامانه درس‌افزار / کورسز (`courses.aut.ac.ir`) — کاملاً Read-Only
 - **همگام‌سازی ددلاین‌های تقویم کورسز:** دریافت رویدادهای `upcoming` و `month` به همراه وضعیت تحویل تمرین‌ها (`تحویل داده شده` / `ارسال نشده`).
@@ -77,7 +79,7 @@
 
 ### 🔐 حریم خصوصی و سلب مسئولیت
 - این اپلیکیشن **غیررسمی** است و هیچ وابستگی سازمانی به دانشگاه صنعتی امیرکبیر ندارد.
-- دسترسی اپ به سامانه‌های غذا و کورسز کاملاً **فقط‌خواندنی (Read-Only)** است (نه غذایی رزرو/لغو می‌کند و نه تمرینی ارسال یا تغییر می‌دهد).
+- دسترسی به **کورسز (`courses.aut.ac.ir`)** اکیداً **فقط‌خواندنی (Read-Only)** است (هیچ تمرینی ارسال یا تغییر داده نمی‌شود). در بخش **غذا و ورزش (`food.aut.ac.ir`)** نیز تغییر یا ثبت رزرو فقط با لمس دکمه و تأیید صریح شما انجام می‌شود و هیچ رزرو خودکاری در پس‌زمینه صورت نمی‌گیرد.
 - هیچ سروری در میان نیست؛ اطلاعات حساب کاربری شما با `EncryptedSharedPreferences` روی دستگاه خودتان نگهداری می‌شود و مستقیماً فقط به سرورهای `aut.ac.ir` ارسال می‌شود.
 
 </div>
@@ -92,12 +94,14 @@
 - 📄 Detailed Persian Technical Report (RTL, UTF-8, `B Nazanin` HTML): [`docs/technical-report.html`](docs/technical-report.html)
 
 ### ✨ Features
-- **AUT Food Integration (`food.aut.ac.ir`):**
+- **AUT Food & Sports Integration (`food.aut.ac.ir`):**
   - CAS SSO login (`accounts.aut.ac.ir`) with on-device encrypted credential storage (`EncryptedSharedPreferences`).
-  - Gender-based cafeteria filtering (`PersonGroup=27`) and isolated per-cafeteria error handling so one failing cafeteria never blocks the rest.
+  - Gender-based cafeteria filtering (`PersonGroup=27`) and dynamic Sports facilities discovery (**Pool** & **Gym**, e.g. `60` / `62`) with isolated per-facility error handling.
+  - Two dedicated color pairs on the Jalali calendar for **Pool** (deep cyan / light cyan) and **Gym** (deep purple / lavender) alongside Food indicators, plus a dedicated Sports filter chip.
+  - **In-App Reserve & Cancel:** Interactive Reserve/Cancel actions with an explicit confirmation dialog for open food meals and sports slots via `/Reserves/Index`.
   - Jalali calendar view covering previous (`-1`), current (`0`), next (`+1`), and `+2` weeks with menus, subsidized/free prices, and reservation indicators.
   - **Wednesday Menu Watcher:** Runs every Wednesday starting at `10:00 AM` every 30 minutes until every active cafeteria publishes next week's menu, sending an immediate notification per cafeteria.
-  - **Daily Food Reminder:** Configurable daily summary notification of today's reserved meals.
+  - **Daily Reservation Reminder:** Configurable daily summary notification of today's reserved meals and sessions.
 - **AUT Courses / Moodle Integration (`courses.aut.ac.ir`) — Strictly Read-Only:**
   - Syncs `upcoming` & `month` Moodle calendar deadlines along with assignment submission status.
   - Parses deadlines embedded in PDFs, folders, and announcements (including RTL Persian / XeLaTeX PDFs via `pdfbox-android`), automatically skipping lecture slides/handouts (`Lec`, `Lecture`, `Slide`, `Sol`, `جزوه`, `حل تمرین`, etc.) and caching scanned files in Room to avoid redundant downloads.
@@ -146,7 +150,7 @@ Found a bug, edge case (such as a new PDF deadline format), or have an idea for 
 
 ### 🔐 Privacy & Disclaimer
 - **Unofficial student project:** Not affiliated with or endorsed by Amirkabir University of Technology.
-- **Strictly Read-Only:** Never reserves/cancels meals or submits/modifies Moodle coursework.
+- **Safe & Transparent Interactions:** AUT Courses (`courses.aut.ac.ir`) access is strictly **Read-Only** (never submits or alters coursework). On `food.aut.ac.ir`, reservations/cancellations only happen when you explicitly tap Reserve/Cancel and confirm the dialog—never automatically in the background.
 - **Zero third-party servers:** Credentials remain encrypted locally via `EncryptedSharedPreferences` (`AES256_SIV` / `AES256_GCM`) and are only sent directly to official `aut.ac.ir` endpoints.
 
 ### 🛠️ Tech Stack & Build from Source

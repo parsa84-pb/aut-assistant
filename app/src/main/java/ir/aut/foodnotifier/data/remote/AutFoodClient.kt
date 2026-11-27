@@ -1,8 +1,11 @@
 package ir.aut.foodnotifier.data.remote
 
 import ir.aut.foodnotifier.data.model.Cafeteria
+import ir.aut.foodnotifier.data.model.FacilityType
+import ir.aut.foodnotifier.data.model.FoodItem
 import ir.aut.foodnotifier.data.model.Gender
 import ir.aut.foodnotifier.data.model.ParsedWeekResult
+import ir.aut.foodnotifier.data.model.ReserveMutationResult
 import ir.aut.foodnotifier.data.model.ReservesPageConfig
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
@@ -179,105 +182,212 @@ class AutFoodClient {
     ): MultiWeekFetchResult = withContext(Dispatchers.IO) {
         sessionMutex.withLock {
             val config = ensureAuthenticatedLocked(username, password)
-            val allCafeterias = fetchCafeteriasLocked(config, Cafeteria.DEFAULT_PERSON_GROUP_ID)
-            val activeCafeterias = allCafeterias.filter {
-                gender.matchesCafeteriaName(it.name) && it.id !in excludedCafeteriaIds
-            }
-            if (activeCafeterias.isEmpty()) {
-                return@withLock MultiWeekFetchResult(
-                    config = config,
-                    cafeterias = allCafeterias.filter { gender.matchesCafeteriaName(it.name) },
-                    currentWeek = emptyList(),
-                    nextWeek = emptyList(),
-                    cafeteriaErrors = emptyMap()
-                )
-            }
+            val groupsToFetch = resolveActiveGroups(config, gender)
 
-            // 1. Initialize server-side session with first succeeding cafeteria
-            val cafeteriaErrors = linkedMapOf<Int, String>()
-            var initIndex = -1
-            for ((idx, cafeteria) in activeCafeterias.withIndex()) {
-                val initRes = runCatching { fetchReservePageHtmlLocked(config, cafeteria) }
-                if (initRes.isSuccess) {
-                    initIndex = idx
-                    break
-                } else {
-                    cafeteriaErrors[cafeteria.id] =
-                        initRes.exceptionOrNull()?.message ?: "خطای نامشخص"
-                }
-            }
-
-            if (initIndex == -1) {
-                return@withLock MultiWeekFetchResult(
-                    config = config,
-                    cafeterias = allCafeterias.filter { gender.matchesCafeteriaName(it.name) },
-                    currentWeek = emptyList(),
-                    nextWeek = emptyList(),
-                    cafeteriaErrors = cafeteriaErrors
-                )
-            }
-
-            val initCaf = activeCafeterias[initIndex]
-
-            // 2. Collect current week (offset 0)
-            val resetHtml = executeWeekCursorPost(CURRENT_WEEK_URL, initCaf)
-            val currentWeekResults = collectCafeteriasAtCurrentCursorLocked(
-                config = config,
-                activeCafeterias = activeCafeterias,
-                firstCafIndex = initIndex,
-                firstHtml = resetHtml,
-                cafeteriaErrors = cafeteriaErrors
-            )
-
-            // 3. Collect previous week (offset -1) non-fatally for calendar history
+            val allDiscoveredCafeterias = mutableListOf<Cafeteria>()
+            val currentWeekResults = mutableListOf<ParsedWeekResult>()
+            val nextWeekResults = mutableListOf<ParsedWeekResult>()
             val extraWeeksResults = mutableListOf<ParsedWeekResult>()
-            val preHtml = runCatching { executeWeekCursorPost(PRE_WEEK_URL, initCaf) }.getOrNull()
-            if (preHtml != null) {
-                extraWeeksResults.addAll(
-                    collectCafeteriasAtCurrentCursorLocked(
-                        config = config,
-                        activeCafeterias = activeCafeterias,
-                        firstCafIndex = initIndex,
-                        firstHtml = preHtml,
-                        cafeteriaErrors = null
-                    )
-                )
-            }
+            val cafeteriaErrors = linkedMapOf<Int, String>()
 
-            // 4. Reset to current week, then advance to next week (offset +1)
-            executeWeekCursorPost(CURRENT_WEEK_URL, initCaf)
-            val firstNextHtml = executeWeekCursorPost(NEXT_WEEK_URL, initCaf)
-            val nextWeekResults = collectCafeteriasAtCurrentCursorLocked(
-                config = config,
-                activeCafeterias = activeCafeterias,
-                firstCafIndex = initIndex,
-                firstHtml = firstNextHtml,
-                cafeteriaErrors = cafeteriaErrors
-            )
+            for ((groupId, facilityType) in groupsToFetch) {
+                val groupCafs = runCatching {
+                    fetchCafeteriasLocked(config, groupId, facilityType)
+                }.getOrElse { emptyList() }
 
-            // 5. Also check week +2 non-fatally in case two future weeks are published
-            val secondNextHtml = runCatching { executeWeekCursorPost(NEXT_WEEK_URL, initCaf) }.getOrNull()
-            if (secondNextHtml != null) {
-                extraWeeksResults.addAll(
-                    collectCafeteriasAtCurrentCursorLocked(
-                        config = config,
-                        activeCafeterias = activeCafeterias,
-                        firstCafIndex = initIndex,
-                        firstHtml = secondNextHtml,
-                        cafeteriaErrors = null
+                val genderCafs = if (facilityType == FacilityType.FOOD) {
+                    groupCafs.filter { gender.matchesCafeteriaName(it.name) }
+                } else {
+                    groupCafs
+                }
+                allDiscoveredCafeterias.addAll(genderCafs)
+
+                val activeGroupCafs = genderCafs.filter { it.id !in excludedCafeteriaIds }
+                if (activeGroupCafs.isEmpty()) continue
+
+                // 1. Initialize server-side session for this PersonGroup with first succeeding facility
+                var initIndex = -1
+                for ((idx, cafeteria) in activeGroupCafs.withIndex()) {
+                    val initRes = runCatching { fetchReservePageHtmlLocked(config, cafeteria) }
+                    if (initRes.isSuccess) {
+                        initIndex = idx
+                        break
+                    } else {
+                        cafeteriaErrors[cafeteria.id] =
+                            initRes.exceptionOrNull()?.message ?: "خطای نامشخص"
+                    }
+                }
+                if (initIndex == -1) continue
+
+                val initCaf = activeGroupCafs[initIndex]
+
+                // 2. Collect current week (offset 0)
+                val resetHtml = runCatching { executeWeekCursorPost(CURRENT_WEEK_URL, initCaf) }
+                if (resetHtml.isSuccess) {
+                    currentWeekResults.addAll(
+                        collectCafeteriasAtCurrentCursorLocked(
+                            config = config,
+                            activeCafeterias = activeGroupCafs,
+                            firstCafIndex = initIndex,
+                            firstHtml = resetHtml.getOrThrow(),
+                            cafeteriaErrors = cafeteriaErrors
+                        )
                     )
-                )
+                } else {
+                    cafeteriaErrors[initCaf.id] = resetHtml.exceptionOrNull()?.message ?: "خطا در دریافت هفته جاری"
+                }
+
+                // 3. Collect previous week (offset -1) non-fatally for calendar history
+                val preHtml = runCatching { executeWeekCursorPost(PRE_WEEK_URL, initCaf) }.getOrNull()
+                if (preHtml != null) {
+                    extraWeeksResults.addAll(
+                        collectCafeteriasAtCurrentCursorLocked(
+                            config = config,
+                            activeCafeterias = activeGroupCafs,
+                            firstCafIndex = initIndex,
+                            firstHtml = preHtml,
+                            cafeteriaErrors = null
+                        )
+                    )
+                }
+
+                // 4. Reset to current week, then advance to next week (offset +1)
+                runCatching {
+                    executeWeekCursorPost(CURRENT_WEEK_URL, initCaf)
+                    val firstNextHtml = executeWeekCursorPost(NEXT_WEEK_URL, initCaf)
+                    nextWeekResults.addAll(
+                        collectCafeteriasAtCurrentCursorLocked(
+                            config = config,
+                            activeCafeterias = activeGroupCafs,
+                            firstCafIndex = initIndex,
+                            firstHtml = firstNextHtml,
+                            cafeteriaErrors = cafeteriaErrors
+                        )
+                    )
+                }.onFailure { err ->
+                    cafeteriaErrors.putIfAbsent(initCaf.id, err.message ?: "خطا در دریافت هفته بعد")
+                }
+
+                // 5. Also check week +2 non-fatally in case two future weeks are published
+                val secondNextHtml = runCatching { executeWeekCursorPost(NEXT_WEEK_URL, initCaf) }.getOrNull()
+                if (secondNextHtml != null) {
+                    extraWeeksResults.addAll(
+                        collectCafeteriasAtCurrentCursorLocked(
+                            config = config,
+                            activeCafeterias = activeGroupCafs,
+                            firstCafIndex = initIndex,
+                            firstHtml = secondNextHtml,
+                            cafeteriaErrors = null
+                        )
+                    )
+                }
             }
 
             MultiWeekFetchResult(
                 config = config,
-                cafeterias = allCafeterias.filter { gender.matchesCafeteriaName(it.name) },
+                cafeterias = allDiscoveredCafeterias.distinctBy { it.id },
                 currentWeek = currentWeekResults,
                 nextWeek = nextWeekResults,
                 extraWeeks = extraWeeksResults,
                 cafeteriaErrors = cafeteriaErrors
             )
         }
+    }
+
+    suspend fun submitReservation(
+        username: String,
+        password: String,
+        item: FoodItem,
+        targetReserved: Boolean
+    ): ReserveMutationResult = withContext(Dispatchers.IO) {
+        sessionMutex.withLock {
+            val config = ensureAuthenticatedLocked(username, password)
+            val caf = Cafeteria(
+                id = item.cafeteriaId,
+                name = item.cafeteriaName,
+                personGroupId = item.personGroupId,
+                facilityType = item.facilityType
+            )
+
+            // Position server session on target (personGroupId, restId) and locate target week HTML
+            val initialHtml = fetchReservePageHtmlLocked(config, caf)
+            val locatedHtml = locateWeekHtmlContainingDateLocked(caf, item.jalaliDate, initialHtml)
+                ?: throw IOException("برنامه روز ${item.jalaliDate} برای «${item.cafeteriaName}» در سامانه یافت نشد.")
+
+            val lookup = AutFoodParser.findReservePayloadForItem(locatedHtml, item, targetReserved)
+                ?: throw IOException("آیتم «${item.name}» در صفحه فعلی سامانه پیدا نشد.")
+
+            if (lookup.alreadyInDesiredState) {
+                return@withLock ReserveMutationResult(
+                    success = true,
+                    message = if (targetReserved) "این مورد از قبل رزرو شده است." else "این مورد از قبل رزرو نشده است.",
+                    updatedWeek = AutFoodParser.parseWeekHtml(locatedHtml, caf)
+                )
+            }
+
+            val body = FormBody.Builder()
+                .add("DataId[]", lookup.dataString)
+                .add("type", "Index")
+                .add("personGroupId", caf.personGroupId.toString())
+                .add("restId", caf.id.toString())
+                .add("firstEWalletId", config.defaultWalletId.ifBlank { "1" })
+                .build()
+
+            val responseHtml = executeAjaxPost(RESERVE_SUBMIT_URL, body)
+            val (success, serverMsg, updatedCredit) = AutFoodParser.parseReserveActionResponse(responseHtml)
+            val parsedWeek = AutFoodParser.parseWeekHtml(responseHtml, caf)
+                .takeIf { it.weekDates.isNotEmpty() }
+
+            ReserveMutationResult(
+                success = success,
+                message = serverMsg,
+                updatedCredit = updatedCredit,
+                updatedWeek = parsedWeek
+            )
+        }
+    }
+
+    private fun locateWeekHtmlContainingDateLocked(
+        caf: Cafeteria,
+        targetJalaliDate: String,
+        week0Html: String
+    ): String? {
+        if (AutFoodParser.parseWeekHtml(week0Html, caf).weekDates.contains(targetJalaliDate)) {
+            return week0Html
+        }
+        val curHtml = runCatching { executeWeekCursorPost(CURRENT_WEEK_URL, caf) }.getOrNull()
+        if (curHtml != null && AutFoodParser.parseWeekHtml(curHtml, caf).weekDates.contains(targetJalaliDate)) {
+            return curHtml
+        }
+        val preHtml = runCatching { executeWeekCursorPost(PRE_WEEK_URL, caf) }.getOrNull()
+        if (preHtml != null && AutFoodParser.parseWeekHtml(preHtml, caf).weekDates.contains(targetJalaliDate)) {
+            return preHtml
+        }
+        runCatching { executeWeekCursorPost(CURRENT_WEEK_URL, caf) }
+        val nextHtml = runCatching { executeWeekCursorPost(NEXT_WEEK_URL, caf) }.getOrNull()
+        if (nextHtml != null && AutFoodParser.parseWeekHtml(nextHtml, caf).weekDates.contains(targetJalaliDate)) {
+            return nextHtml
+        }
+        val next2Html = runCatching { executeWeekCursorPost(NEXT_WEEK_URL, caf) }.getOrNull()
+        if (next2Html != null && AutFoodParser.parseWeekHtml(next2Html, caf).weekDates.contains(targetJalaliDate)) {
+            return next2Html
+        }
+        return null
+    }
+
+    private fun resolveActiveGroups(
+        config: ReservesPageConfig,
+        gender: Gender
+    ): List<Pair<Int, FacilityType>> {
+        val result = mutableListOf(Cafeteria.DEFAULT_PERSON_GROUP_ID to FacilityType.FOOD)
+        for ((groupId, label) in config.personGroups) {
+            if (groupId == Cafeteria.DEFAULT_PERSON_GROUP_ID) continue
+            val type = FacilityType.fromGroupOrName(label)
+            if (type != FacilityType.FOOD && gender.matchesCafeteriaName(label)) {
+                result.add(groupId to type)
+            }
+        }
+        return result.distinctBy { it.first }
     }
 
     private fun collectCafeteriasAtCurrentCursorLocked(
@@ -375,7 +485,8 @@ class AutFoodClient {
 
     private fun fetchCafeteriasLocked(
         config: ReservesPageConfig,
-        personGroupId: Int
+        personGroupId: Int,
+        facilityType: FacilityType = FacilityType.FOOD
     ): List<Cafeteria> {
         val candidates = listOf(config.personGroupParamName, "personGroupId", "PersonGroupId")
             .distinct()
@@ -386,7 +497,7 @@ class AutFoodClient {
             val response = runCatching {
                 executeAjaxPost(GET_RESTAURANTS_URL, body)
             }.getOrNull() ?: continue
-            val parsed = AutFoodParser.parseCafeteriasJson(response, personGroupId)
+            val parsed = AutFoodParser.parseCafeteriasJson(response, personGroupId, facilityType)
             if (parsed.isNotEmpty()) return parsed
         }
         throw IOException("دریافت لیست سلف‌ها از سامانه ناموفق بود.")
@@ -573,6 +684,7 @@ class AutFoodClient {
     companion object {
         const val BASE_URL = "https://food.aut.ac.ir"
         const val RESERVES_URL = "$BASE_URL/Reserves"
+        const val RESERVE_SUBMIT_URL = "$BASE_URL/Reserves/Index"
         const val GET_RESTAURANTS_URL = "$BASE_URL/Reserves/GetRestaurantByPersonGroup"
         const val GET_RESERVE_PAGE_URL = "$BASE_URL/Reserves/GetReservePage"
         const val PRE_WEEK_URL = "$BASE_URL/Reserves/GetPreReservePage"

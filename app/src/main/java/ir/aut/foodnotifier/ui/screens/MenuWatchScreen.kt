@@ -35,6 +35,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import ir.aut.foodnotifier.data.local.CafeteriaEntity
+import ir.aut.foodnotifier.data.model.FacilityType
 import ir.aut.foodnotifier.ui.MainUiState
 import ir.aut.foodnotifier.util.JalaliCalendar
 import ir.aut.foodnotifier.worker.Schedulers
@@ -48,7 +49,9 @@ fun MenuWatchScreen(
     onRunWednesdayCheckNow: () -> Unit
 ) {
     val activeCafeterias = remember(state.cafeterias, state.excludedCafeteriaIds) {
-        state.cafeterias.filter { it.id !in state.excludedCafeteriaIds }
+        state.cafeterias.filter {
+            it.facilityType == FacilityType.FOOD.name && it.id !in state.excludedCafeteriaIds
+        }
     }
     val nextTriggerFormatted = remember(state.wednesdayWatcherEnabled, state.lastWednesdayCheckEpochMillis) {
         if (!state.wednesdayWatcherEnabled) {

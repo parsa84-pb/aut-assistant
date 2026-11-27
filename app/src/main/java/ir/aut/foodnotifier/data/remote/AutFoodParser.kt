@@ -1,6 +1,7 @@
 package ir.aut.foodnotifier.data.remote
 
 import ir.aut.foodnotifier.data.model.Cafeteria
+import ir.aut.foodnotifier.data.model.FacilityType
 import ir.aut.foodnotifier.data.model.FoodItem
 import ir.aut.foodnotifier.data.model.ParsedWeekResult
 import ir.aut.foodnotifier.data.model.ReservesPageConfig
@@ -14,6 +15,11 @@ data class CasLoginForm(
     val actionUrl: String,
     val hiddenFields: Map<String, String>,
     val hasCaptcha: Boolean
+)
+
+data class ReservePayloadLookup(
+    val dataString: String,
+    val alreadyInDesiredState: Boolean
 )
 
 object AutFoodParser {
@@ -126,6 +132,12 @@ object AutFoodParser {
         val reserveSnippet = extractEndpointSnippet(scriptContent, "GetReservePage")
             .ifBlank { extractEndpointSnippet(html, "GetReservePage") }
 
+        val defaultWalletId = doc.selectFirst("select#EWalletId option[selected], select#EWalletId option")
+            ?.attr("value")
+            ?.trim()
+            ?.ifBlank { null }
+            ?: "1"
+
         return ReservesPageConfig(
             userProfile = profile,
             personGroups = personGroups,
@@ -133,7 +145,8 @@ object AutFoodParser {
             restaurantParamName = restaurantParam,
             reservePageIncludesPersonGroup = reserveKeys.isEmpty() || reservePgParam != null,
             extractedReserveKeys = reserveKeys,
-            debugReserveSnippet = reserveSnippet
+            debugReserveSnippet = reserveSnippet,
+            defaultWalletId = defaultWalletId
         )
     }
 
@@ -208,7 +221,11 @@ object AutFoodParser {
             .distinct()
             .toList()
 
-    fun parseCafeteriasJson(jsonText: String, personGroupId: Int): List<Cafeteria> {
+    fun parseCafeteriasJson(
+        jsonText: String,
+        personGroupId: Int,
+        facilityType: FacilityType = FacilityType.FOOD
+    ): List<Cafeteria> {
         val trimmed = jsonText.trim()
         if (trimmed.isEmpty() || !trimmed.startsWith("[")) return emptyList()
         val array = JSONArray(trimmed)
@@ -222,7 +239,14 @@ object AutFoodParser {
             }
             val name = obj.optString("value").ifBlank { obj.optString("Name") }.trim()
             if (id > 0 && name.isNotBlank()) {
-                result.add(Cafeteria(id = id, name = name, personGroupId = personGroupId))
+                result.add(
+                    Cafeteria(
+                        id = id,
+                        name = name,
+                        personGroupId = personGroupId,
+                        facilityType = facilityType
+                    )
+                )
             }
         }
         return result.sortedBy { it.name }
@@ -368,7 +392,7 @@ object AutFoodParser {
         val isEnabled = !checkbox.hasAttr("disabled")
         val reservedCount = checkbox.attr("data-precount").toIntOrNull() ?: if (isReserved) 1 else 0
 
-        val uniqueKey = "${jalaliDate}_${cafeteria.id}_${foodProgramId}_${foodId}_$mealName"
+        val uniqueKey = "${jalaliDate}_${cafeteria.personGroupId}_${cafeteria.id}_${foodProgramId}_${foodId}_$mealName"
 
         return FoodItem(
             uniqueKey = uniqueKey,
@@ -379,6 +403,8 @@ object AutFoodParser {
             categoryName = categoryName,
             cafeteriaId = cafeteria.id,
             cafeteriaName = cafeteria.name,
+            personGroupId = cafeteria.personGroupId,
+            facilityType = cafeteria.facilityType,
             foodId = foodId,
             foodProgramId = foodProgramId,
             reserveRecordId = reserveRecordId,
@@ -391,6 +417,107 @@ object AutFoodParser {
             isEnabled = isEnabled,
             reservedCount = reservedCount
         )
+    }
+
+    fun findReservePayloadForItem(
+        html: String,
+        target: FoodItem,
+        targetReserved: Boolean
+    ): ReservePayloadLookup? {
+        val doc = Jsoup.parse(html)
+        val container = doc.selectFirst(".PhoneView") ?: doc.body()
+        var currentDate: String? = null
+
+        for (child in container.children()) {
+            if (child.hasClass("dayContainer")) {
+                val rawDate = child.selectFirst(".date")?.text()?.trim() ?: ""
+                currentDate = JalaliCalendar.toAsciiDigits(rawDate).ifBlank { null }
+                continue
+            }
+            val jalaliDate = currentDate ?: continue
+            if (jalaliDate != target.jalaliDate) continue
+
+            for ((mealName, weekMealEl) in extractMealSections(child)) {
+                for (card in weekMealEl.select(".foodMainCnt")) {
+                    val checkbox = card.selectFirst("input.reserveFoodCheckBox") ?: continue
+                    val label = card.selectFirst("label.reserveFoodCheckBox") ?: continue
+                    val rawId = checkbox.attr("id")
+                    val idMatch = RESERVATION_ID_REGEX.find(rawId)
+                    val reserveRecordId = idMatch?.groupValues?.getOrNull(1)?.toLongOrNull() ?: 0L
+                    val foodProgramId = idMatch?.groupValues?.getOrNull(2)?.toIntOrNull() ?: 0
+                    val foodId = idMatch?.groupValues?.getOrNull(5)?.toIntOrNull() ?: 0
+
+                    val labelClone = label.clone()
+                    labelClone.select("span.reserveFoodType").remove()
+                    val itemName = labelClone.text().trim()
+
+                    val matchesIds = target.foodProgramId > 0 && target.foodId > 0 &&
+                        foodProgramId == target.foodProgramId &&
+                        foodId == target.foodId &&
+                        mealName == target.mealName
+                    val matchesName = itemName == target.name && mealName == target.mealName
+                    if (!matchesIds && !matchesName) continue
+
+                    if (checkbox.hasAttr("disabled")) {
+                        throw IllegalStateException("مهلت رزرو یا لغو این مورد بسته شده است.")
+                    }
+
+                    val isCurrentlyReserved = checkbox.hasAttr("checked") ||
+                        checkbox.attr("data-prechecked").equals("True", ignoreCase = true) ||
+                        reserveRecordId > 0L
+
+                    if (isCurrentlyReserved == targetReserved) {
+                        return ReservePayloadLookup(
+                            dataString = "",
+                            alreadyInDesiredState = true
+                        )
+                    }
+
+                    val idPrefix = rawId.substringBefore("---")
+                    if (idPrefix.isBlank()) continue
+                    val precount = checkbox.attr("data-precount").trim().ifBlank {
+                        if (isCurrentlyReserved) "1" else "0"
+                    }
+                    val selectedCount = doc.getElementById("${rawId}selectDiv")
+                        ?.selectFirst("option[selected]")
+                        ?.text()
+                        ?.trim()
+                        ?.ifBlank { null }
+                        ?: "1"
+
+                    val flagChar = if (targetReserved) "t" else "f"
+                    val dataString = "${idPrefix}${flagChar}fco${selectedCount}pco${precount}options||diet:0"
+                    return ReservePayloadLookup(
+                        dataString = dataString,
+                        alreadyInDesiredState = false
+                    )
+                }
+            }
+        }
+        return null
+    }
+
+    fun parseReserveActionResponse(html: String): Triple<Boolean, String, String> {
+        val doc = Jsoup.parse(html)
+        val scriptsText = doc.select("script").joinToString("\n") { it.data() }
+        val rawBody = if (scriptsText.isNotBlank()) scriptsText else html
+
+        val msg0 = Regex("""message\s*\[\s*0\s*]\s*=\s*(['"])(.*?)\1""")
+            .find(rawBody)?.groupValues?.getOrNull(2)?.trim().orEmpty()
+        val msg1 = Regex("""message\s*\[\s*1\s*]\s*=\s*(['"])(.*?)\1""")
+            .find(rawBody)?.groupValues?.getOrNull(2)?.trim().orEmpty()
+
+        val success = msg1.equals("true", ignoreCase = true)
+        val creditRaw = doc.selectFirst("#reserveCredit, #headerCredit")?.text()?.trim().orEmpty()
+        val creditText = when {
+            creditRaw.isBlank() -> ""
+            creditRaw.contains("ریال") -> creditRaw
+            else -> "$creditRaw ریال"
+        }
+        val finalMsg = msg0.ifBlank {
+            if (success) "درخواست با موفقیت ثبت شد." else "عملیات در سامانه ثبت نشد."
+        }
+        return Triple(success, finalMsg, creditText)
     }
 
     private fun parseDigitsToLong(text: String): Long {

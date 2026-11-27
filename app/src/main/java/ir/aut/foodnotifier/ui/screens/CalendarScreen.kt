@@ -6,6 +6,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -30,12 +32,15 @@ import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.EventNote
+import androidx.compose.material.icons.filled.FitnessCenter
+import androidx.compose.material.icons.filled.Pool
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Storefront
 import androidx.compose.material.icons.filled.Today
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExtendedFloatingActionButton
@@ -45,6 +50,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -65,12 +71,22 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import ir.aut.foodnotifier.data.model.CourseDeadline
 import ir.aut.foodnotifier.data.model.DeadlineSource
+import ir.aut.foodnotifier.data.model.FacilityType
 import ir.aut.foodnotifier.data.model.FoodItem
 import ir.aut.foodnotifier.data.model.ManualEvent
 import ir.aut.foodnotifier.ui.FoodFilterMode
 import ir.aut.foodnotifier.ui.MainUiState
 import ir.aut.foodnotifier.util.JalaliCalendar
 import ir.aut.foodnotifier.util.JalaliDate
+
+private val FoodReservedColor = Color(0xFF1B8A5A)
+private val FoodAvailableColor = Color(0xFFF59E0B)
+private val PoolReservedColor = Color(0xFF00838F)
+private val PoolAvailableColor = Color(0xFF4DD0E1)
+private val GymReservedColor = Color(0xFF7B1FA2)
+private val GymAvailableColor = Color(0xFFCE93D8)
+private val CoursesDeadlineColor = Color(0xFF1E88E5)
+private val ManualEventColor = Color(0xFFD81B60)
 
 @Composable
 fun CalendarScreen(
@@ -80,17 +96,31 @@ fun CalendarScreen(
     onJumpToToday: () -> Unit,
     onSetFilterMode: (FoodFilterMode) -> Unit,
     onRefresh: () -> Unit,
+    onToggleReservation: (FoodItem, Boolean) -> Unit,
     onAddManualEvent: (title: String, jalaliDate: String, timeText: String, description: String) -> Unit,
     onDeleteManualEvent: (Long) -> Unit
 ) {
     var showAddEventDialog by rememberSaveable { mutableStateOf(false) }
+    var pendingReserveAction by remember { mutableStateOf<Pair<FoodItem, Boolean>?>(null) }
 
     val selectedDateStr = state.selectedDate.formatSlashAscii()
-    val reservedDates = remember(state.allFoods) {
-        state.allFoods.filter { it.isReserved }.map { it.jalaliDate }.toSet()
+    val foodReservedDates = remember(state.allFoods) {
+        state.allFoods.filter { it.facilityType == FacilityType.FOOD && it.isReserved }.map { it.jalaliDate }.toSet()
     }
-    val availableDates = remember(state.allFoods) {
-        state.allFoods.filter { it.isEnabled }.map { it.jalaliDate }.toSet()
+    val foodAvailableDates = remember(state.allFoods) {
+        state.allFoods.filter { it.facilityType == FacilityType.FOOD && it.isEnabled && !it.isReserved }.map { it.jalaliDate }.toSet()
+    }
+    val poolReservedDates = remember(state.allFoods) {
+        state.allFoods.filter { it.facilityType == FacilityType.POOL && it.isReserved }.map { it.jalaliDate }.toSet()
+    }
+    val poolAvailableDates = remember(state.allFoods) {
+        state.allFoods.filter { it.facilityType == FacilityType.POOL && it.isEnabled && !it.isReserved }.map { it.jalaliDate }.toSet()
+    }
+    val gymReservedDates = remember(state.allFoods) {
+        state.allFoods.filter { it.facilityType == FacilityType.GYM && it.isReserved }.map { it.jalaliDate }.toSet()
+    }
+    val gymAvailableDates = remember(state.allFoods) {
+        state.allFoods.filter { it.facilityType == FacilityType.GYM && it.isEnabled && !it.isReserved }.map { it.jalaliDate }.toSet()
     }
     val deadlineDates = remember(state.courseDeadlines) {
         state.courseDeadlines.map { it.jalaliDate }.toSet()
@@ -110,6 +140,7 @@ fun CalendarScreen(
                         FoodFilterMode.ALL -> true
                         FoodFilterMode.RESERVED_ONLY -> item.isReserved
                         FoodFilterMode.RESERVABLE_ONLY -> item.isEnabled
+                        FoodFilterMode.SPORTS_ONLY -> item.facilityType == FacilityType.POOL || item.facilityType == FacilityType.GYM
                         FoodFilterMode.DEADLINES_ONLY -> false
                     }
                 }
@@ -198,8 +229,12 @@ fun CalendarScreen(
                 month = state.displayedMonth,
                 today = state.todayJalali,
                 selectedDate = state.selectedDate,
-                reservedDates = reservedDates,
-                availableDates = availableDates,
+                foodReservedDates = foodReservedDates,
+                foodAvailableDates = foodAvailableDates,
+                poolReservedDates = poolReservedDates,
+                poolAvailableDates = poolAvailableDates,
+                gymReservedDates = gymReservedDates,
+                gymAvailableDates = gymAvailableDates,
                 deadlineDates = deadlineDates,
                 manualEventDates = manualEventDates,
                 onSelectDate = onSelectDate,
@@ -263,7 +298,11 @@ fun CalendarScreen(
             ) { (cafeteriaName, foods) ->
                 CafeteriaDayMenuCard(
                     cafeteriaName = cafeteriaName,
-                    foods = foods
+                    foods = foods,
+                    isLoading = state.isLoading,
+                    onRequestToggleReservation = { food, targetReserved ->
+                        pendingReserveAction = food to targetReserved
+                    }
                 )
             }
         }
@@ -297,6 +336,18 @@ fun CalendarScreen(
             onSave = { title, dateStr, timeText, desc ->
                 onAddManualEvent(title, dateStr, timeText, desc)
                 showAddEventDialog = false
+            }
+        )
+    }
+
+    pendingReserveAction?.let { (item, targetReserved) ->
+        ConfirmReserveDialog(
+            item = item,
+            targetReserved = targetReserved,
+            onDismiss = { pendingReserveAction = null },
+            onConfirm = {
+                pendingReserveAction = null
+                onToggleReservation(item, targetReserved)
             }
         )
     }
@@ -376,14 +427,19 @@ private fun BannerMessage(text: String, isError: Boolean) {
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun JalaliMonthCalendarCard(
     year: Int,
     month: Int,
     today: JalaliDate,
     selectedDate: JalaliDate,
-    reservedDates: Set<String>,
-    availableDates: Set<String>,
+    foodReservedDates: Set<String>,
+    foodAvailableDates: Set<String>,
+    poolReservedDates: Set<String>,
+    poolAvailableDates: Set<String>,
+    gymReservedDates: Set<String>,
+    gymAvailableDates: Set<String>,
     deadlineDates: Set<String>,
     manualEventDates: Set<String>,
     onSelectDate: (JalaliDate) -> Unit,
@@ -468,10 +524,15 @@ private fun JalaliMonthCalendarCard(
                             val key = cellDate.formatSlashAscii()
                             val isSelected = cellDate == selectedDate
                             val isToday = cellDate == today
-                            val hasReserved = key in reservedDates
-                            val hasAvailable = key in availableDates
+                            val hasFoodReserved = key in foodReservedDates
+                            val hasFoodAvailable = key in foodAvailableDates
+                            val hasPoolReserved = key in poolReservedDates
+                            val hasPoolAvailable = key in poolAvailableDates
+                            val hasGymReserved = key in gymReservedDates
+                            val hasGymAvailable = key in gymAvailableDates
                             val hasDeadline = key in deadlineDates
                             val hasManual = key in manualEventDates
+                            val anyReserved = hasFoodReserved || hasPoolReserved || hasGymReserved
 
                             Box(
                                 modifier = Modifier
@@ -482,7 +543,7 @@ private fun JalaliMonthCalendarCard(
                                     .background(
                                         when {
                                             isSelected -> MaterialTheme.colorScheme.primary
-                                            hasReserved -> Color(0xFF1B8A5A).copy(alpha = 0.14f)
+                                            anyReserved -> FoodReservedColor.copy(alpha = 0.14f)
                                             else -> Color.Transparent
                                         }
                                     )
@@ -511,46 +572,26 @@ private fun JalaliMonthCalendarCard(
                                             MaterialTheme.colorScheme.onSurface
                                         }
                                     )
-                                    Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-                                        if (hasReserved) {
-                                            Box(
-                                                modifier = Modifier
-                                                    .size(5.dp)
-                                                    .clip(CircleShape)
-                                                    .background(
-                                                        if (isSelected) Color.White else Color(0xFF1B8A5A)
-                                                    )
-                                            )
-                                        }
-                                        if (hasAvailable) {
-                                            Box(
-                                                modifier = Modifier
-                                                    .size(5.dp)
-                                                    .clip(CircleShape)
-                                                    .background(
-                                                        if (isSelected) Color(0xFFFFD580) else MaterialTheme.colorScheme.tertiary
-                                                    )
-                                            )
-                                        }
-                                        if (hasDeadline) {
-                                            Box(
-                                                modifier = Modifier
-                                                    .size(5.dp)
-                                                    .clip(CircleShape)
-                                                    .background(
-                                                        if (isSelected) Color(0xFF90CAF9) else Color(0xFF1E88E5)
-                                                    )
-                                            )
-                                        }
-                                        if (hasManual) {
-                                            Box(
-                                                modifier = Modifier
-                                                    .size(5.dp)
-                                                    .clip(CircleShape)
-                                                    .background(
-                                                        if (isSelected) Color(0xFFF48FB1) else Color(0xFFD81B60)
-                                                    )
-                                            )
+                                    val dayDotColors = buildList {
+                                        if (hasFoodReserved) add(if (isSelected) Color.White else FoodReservedColor)
+                                        if (hasFoodAvailable) add(if (isSelected) Color(0xFFFFD580) else FoodAvailableColor)
+                                        if (hasPoolReserved) add(if (isSelected) Color(0xFF80DEEA) else PoolReservedColor)
+                                        if (hasPoolAvailable) add(if (isSelected) Color(0xFFB2EBF2) else PoolAvailableColor)
+                                        if (hasGymReserved) add(if (isSelected) Color(0xFFE1BEE7) else GymReservedColor)
+                                        if (hasGymAvailable) add(if (isSelected) Color(0xFFF3E5F5) else GymAvailableColor)
+                                        if (hasDeadline) add(if (isSelected) Color(0xFF90CAF9) else CoursesDeadlineColor)
+                                        if (hasManual) add(if (isSelected) Color(0xFFF48FB1) else ManualEventColor)
+                                    }
+                                    if (dayDotColors.isNotEmpty()) {
+                                        Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                                            dayDotColors.take(6).forEach { dotColor ->
+                                                Box(
+                                                    modifier = Modifier
+                                                        .size(4.5.dp)
+                                                        .clip(CircleShape)
+                                                        .background(dotColor)
+                                                )
+                                            }
                                         }
                                     }
                                 }
@@ -560,49 +601,36 @@ private fun JalaliMonthCalendarCard(
                 }
             }
 
-            Spacer(modifier = Modifier.height(6.dp))
-            Row(
+            Spacer(modifier = Modifier.height(8.dp))
+            FlowRow(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.Center,
-                verticalAlignment = Alignment.CenterVertically
+                horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
-                Box(
-                    modifier = Modifier
-                        .size(8.dp)
-                        .clip(CircleShape)
-                        .background(Color(0xFF1B8A5A))
-                )
-                Spacer(modifier = Modifier.width(3.dp))
-                Text("رزرو", style = MaterialTheme.typography.labelSmall)
-                Spacer(modifier = Modifier.width(10.dp))
-                Box(
-                    modifier = Modifier
-                        .size(8.dp)
-                        .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.tertiary)
-                )
-                Spacer(modifier = Modifier.width(3.dp))
-                Text("قابل رزرو", style = MaterialTheme.typography.labelSmall)
-                Spacer(modifier = Modifier.width(10.dp))
-                Box(
-                    modifier = Modifier
-                        .size(8.dp)
-                        .clip(CircleShape)
-                        .background(Color(0xFF1E88E5))
-                )
-                Spacer(modifier = Modifier.width(3.dp))
-                Text("کورسز", style = MaterialTheme.typography.labelSmall)
-                Spacer(modifier = Modifier.width(10.dp))
-                Box(
-                    modifier = Modifier
-                        .size(8.dp)
-                        .clip(CircleShape)
-                        .background(Color(0xFFD81B60))
-                )
-                Spacer(modifier = Modifier.width(3.dp))
-                Text("شخصی", style = MaterialTheme.typography.labelSmall)
+                LegendDot(color = FoodReservedColor, label = "غذای رزرو")
+                LegendDot(color = FoodAvailableColor, label = "غذای باز")
+                LegendDot(color = PoolReservedColor, label = "استخر رزرو")
+                LegendDot(color = PoolAvailableColor, label = "استخر باز")
+                LegendDot(color = GymReservedColor, label = "باشگاه رزرو")
+                LegendDot(color = GymAvailableColor, label = "باشگاه باز")
+                LegendDot(color = CoursesDeadlineColor, label = "کورسز")
+                LegendDot(color = ManualEventColor, label = "شخصی")
             }
         }
+    }
+}
+
+@Composable
+private fun LegendDot(color: Color, label: String) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Box(
+            modifier = Modifier
+                .size(8.dp)
+                .clip(CircleShape)
+                .background(color)
+        )
+        Spacer(modifier = Modifier.width(3.dp))
+        Text(label, style = MaterialTheme.typography.labelSmall)
     }
 }
 
@@ -990,8 +1018,22 @@ private fun AddManualEventDialog(
 @Composable
 private fun CafeteriaDayMenuCard(
     cafeteriaName: String,
-    foods: List<FoodItem>
+    foods: List<FoodItem>,
+    isLoading: Boolean,
+    onRequestToggleReservation: (FoodItem, Boolean) -> Unit
 ) {
+    val facilityType = foods.firstOrNull()?.facilityType ?: FacilityType.FOOD
+    val headerIcon = when (facilityType) {
+        FacilityType.POOL -> Icons.Default.Pool
+        FacilityType.GYM -> Icons.Default.FitnessCenter
+        FacilityType.FOOD -> Icons.Default.Storefront
+    }
+    val headerTint = when (facilityType) {
+        FacilityType.POOL -> PoolReservedColor
+        FacilityType.GYM -> GymReservedColor
+        FacilityType.FOOD -> MaterialTheme.colorScheme.primary
+    }
+
     Card(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(16.dp),
@@ -1000,9 +1042,9 @@ private fun CafeteriaDayMenuCard(
         Column(modifier = Modifier.padding(14.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(
-                    imageVector = Icons.Default.Storefront,
+                    imageVector = headerIcon,
                     contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
+                    tint = headerTint,
                     modifier = Modifier.size(20.dp)
                 )
                 Spacer(modifier = Modifier.width(8.dp))
@@ -1022,14 +1064,28 @@ private fun CafeteriaDayMenuCard(
                         color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)
                     )
                 }
-                FoodItemRow(food)
+                FoodItemRow(
+                    food = food,
+                    isLoading = isLoading,
+                    onRequestToggleReservation = onRequestToggleReservation
+                )
             }
         }
     }
 }
 
 @Composable
-private fun FoodItemRow(food: FoodItem) {
+private fun FoodItemRow(
+    food: FoodItem,
+    isLoading: Boolean,
+    onRequestToggleReservation: (FoodItem, Boolean) -> Unit
+) {
+    val accentColor = when (food.facilityType) {
+        FacilityType.POOL -> if (food.isReserved) PoolReservedColor else PoolAvailableColor
+        FacilityType.GYM -> if (food.isReserved) GymReservedColor else GymAvailableColor
+        FacilityType.FOOD -> if (food.isReserved) FoodReservedColor else MaterialTheme.colorScheme.primary
+    }
+
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceBetween,
@@ -1047,39 +1103,123 @@ private fun FoodItemRow(food: FoodItem) {
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
+            if (food.isReserved) {
+                Spacer(modifier = Modifier.height(4.dp))
+                Surface(
+                    color = accentColor.copy(alpha = 0.16f),
+                    shape = RoundedCornerShape(8.dp)
+                ) {
+                    Text(
+                        text = "رزرو شده",
+                        color = accentColor,
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                    )
+                }
+            }
         }
 
         Spacer(modifier = Modifier.width(8.dp))
 
-        val (badgeText, badgeBg, badgeFg) = when {
-            food.isReserved -> Triple(
-                "رزرو شده",
-                Color(0xFF1B8A5A).copy(alpha = 0.16f),
-                Color(0xFF146C46)
-            )
-            food.isEnabled -> Triple(
-                "قابل رزرو",
-                MaterialTheme.colorScheme.primaryContainer,
-                MaterialTheme.colorScheme.onPrimaryContainer
-            )
-            else -> Triple(
-                "بسته شده",
-                MaterialTheme.colorScheme.surfaceVariant,
-                MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
-
-        Surface(
-            color = badgeBg,
-            shape = RoundedCornerShape(10.dp)
-        ) {
-            Text(
-                text = badgeText,
-                color = badgeFg,
-                style = MaterialTheme.typography.labelSmall,
-                fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-            )
+        when {
+            food.isEnabled && food.isReserved -> {
+                OutlinedButton(
+                    onClick = { onRequestToggleReservation(food, false) },
+                    enabled = !isLoading,
+                    shape = RoundedCornerShape(10.dp),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+                    colors = ButtonDefaults.outlinedButtonColors(
+                        contentColor = MaterialTheme.colorScheme.error
+                    )
+                ) {
+                    Text("لغو رزرو", style = MaterialTheme.typography.labelMedium)
+                }
+            }
+            food.isEnabled && !food.isReserved -> {
+                Button(
+                    onClick = { onRequestToggleReservation(food, true) },
+                    enabled = !isLoading,
+                    shape = RoundedCornerShape(10.dp),
+                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 4.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = accentColor
+                    )
+                ) {
+                    Text("رزرو", style = MaterialTheme.typography.labelMedium)
+                }
+            }
+            else -> {
+                Surface(
+                    color = if (food.isReserved) accentColor.copy(alpha = 0.14f) else MaterialTheme.colorScheme.surfaceVariant,
+                    shape = RoundedCornerShape(10.dp)
+                ) {
+                    Text(
+                        text = if (food.isReserved) "قطعی شده" else "بسته شده",
+                        color = if (food.isReserved) accentColor else MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                    )
+                }
+            }
         }
     }
+}
+
+@Composable
+private fun ConfirmReserveDialog(
+    item: FoodItem,
+    targetReserved: Boolean,
+    onDismiss: () -> Unit,
+    onConfirm: () -> Unit
+) {
+    val actionWord = if (targetReserved) "رزرو" else "لغو رزرو"
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("تأیید $actionWord در سامانه") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(
+                    text = "آیا می‌خواهید $actionWord این مورد را روی حساب کاربری خود در سامانه دانشگاه ثبت کنید؟",
+                    style = MaterialTheme.typography.bodyMedium
+                )
+                HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
+                Text(
+                    text = "• محل: ${item.cafeteriaName}",
+                    style = MaterialTheme.typography.bodySmall
+                )
+                Text(
+                    text = "• عنوان: ${item.name} (${item.mealName})",
+                    style = MaterialTheme.typography.bodySmall,
+                    fontWeight = FontWeight.Bold
+                )
+                Text(
+                    text = "• تاریخ: ${item.dayOfWeekFa} ${JalaliCalendar.toPersianDigits(item.jalaliDate)}",
+                    style = MaterialTheme.typography.bodySmall
+                )
+                Text(
+                    text = "• مبلغ: ${item.priceFormatted}",
+                    style = MaterialTheme.typography.bodySmall
+                )
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = onConfirm,
+                colors = if (targetReserved) {
+                    ButtonDefaults.buttonColors()
+                } else {
+                    ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
+                }
+            ) {
+                Text(if (targetReserved) "تأیید و رزرو" else "تأیید و لغو رزرو")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("انصراف")
+            }
+        }
+    )
 }

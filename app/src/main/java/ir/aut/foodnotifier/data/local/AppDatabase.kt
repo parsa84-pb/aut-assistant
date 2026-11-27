@@ -14,6 +14,7 @@ import androidx.room.Transaction
 import ir.aut.foodnotifier.data.model.Cafeteria
 import ir.aut.foodnotifier.data.model.CourseDeadline
 import ir.aut.foodnotifier.data.model.DeadlineSource
+import ir.aut.foodnotifier.data.model.FacilityType
 import ir.aut.foodnotifier.data.model.FoodItem
 import ir.aut.foodnotifier.data.model.ManualEvent
 import kotlinx.coroutines.flow.Flow
@@ -23,12 +24,18 @@ data class CafeteriaEntity(
     @PrimaryKey val id: Int,
     val name: String,
     val personGroupId: Int,
+    val facilityType: String = FacilityType.FOOD.name,
     val hasNextWeekMenu: Boolean = false,
     val nextWeekStartJalali: String = "",
     val lastError: String? = null,
     val updatedAtMillis: Long = System.currentTimeMillis()
 ) {
-    fun toDomain(): Cafeteria = Cafeteria(id = id, name = name, personGroupId = personGroupId)
+    fun toDomain(): Cafeteria = Cafeteria(
+        id = id,
+        name = name,
+        personGroupId = personGroupId,
+        facilityType = runCatching { FacilityType.valueOf(facilityType) }.getOrDefault(FacilityType.FOOD)
+    )
 }
 
 @Entity(tableName = "food_items")
@@ -41,6 +48,8 @@ data class FoodItemEntity(
     val categoryName: String,
     val cafeteriaId: Int,
     val cafeteriaName: String,
+    val personGroupId: Int = Cafeteria.DEFAULT_PERSON_GROUP_ID,
+    val facilityType: String = FacilityType.FOOD.name,
     val foodId: Int,
     val foodProgramId: Int,
     val reserveRecordId: Long,
@@ -62,6 +71,8 @@ data class FoodItemEntity(
         categoryName = categoryName,
         cafeteriaId = cafeteriaId,
         cafeteriaName = cafeteriaName,
+        personGroupId = personGroupId,
+        facilityType = runCatching { FacilityType.valueOf(facilityType) }.getOrDefault(FacilityType.FOOD),
         foodId = foodId,
         foodProgramId = foodProgramId,
         reserveRecordId = reserveRecordId,
@@ -85,6 +96,8 @@ data class FoodItemEntity(
             categoryName = item.categoryName,
             cafeteriaId = item.cafeteriaId,
             cafeteriaName = item.cafeteriaName,
+            personGroupId = item.personGroupId,
+            facilityType = item.facilityType.name,
             foodId = item.foodId,
             foodProgramId = item.foodProgramId,
             reserveRecordId = item.reserveRecordId,
@@ -129,13 +142,44 @@ interface FoodDao {
     @Query("DELETE FROM food_items WHERE jalaliDate IN (:dates)")
     suspend fun deleteFoodsForDates(dates: List<String>)
 
+    @Query("DELETE FROM food_items WHERE jalaliDate IN (:dates) AND facilityType = :facilityType")
+    suspend fun deleteFoodsForDatesByType(facilityType: String, dates: List<String>)
+
+    @Query("DELETE FROM food_items WHERE cafeteriaId = :cafeteriaId AND personGroupId = :personGroupId AND jalaliDate IN (:dates)")
+    suspend fun deleteFoodsForCafeteriaDates(cafeteriaId: Int, personGroupId: Int, dates: List<String>)
+
     @Query("DELETE FROM food_items")
     suspend fun clearAllFoods()
+
+    @Transaction
+    suspend fun replaceDatesFoodsByType(facilityType: String, dates: List<String>, items: List<FoodItemEntity>) {
+        if (dates.isNotEmpty()) {
+            deleteFoodsForDatesByType(facilityType, dates)
+        }
+        if (items.isNotEmpty()) {
+            upsertFoods(items)
+        }
+    }
 
     @Transaction
     suspend fun replaceDatesFoods(dates: List<String>, items: List<FoodItemEntity>) {
         if (dates.isNotEmpty()) {
             deleteFoodsForDates(dates)
+        }
+        if (items.isNotEmpty()) {
+            upsertFoods(items)
+        }
+    }
+
+    @Transaction
+    suspend fun replaceCafeteriaDatesFoods(
+        cafeteriaId: Int,
+        personGroupId: Int,
+        dates: List<String>,
+        items: List<FoodItemEntity>
+    ) {
+        if (dates.isNotEmpty()) {
+            deleteFoodsForCafeteriaDates(cafeteriaId, personGroupId, dates)
         }
         if (items.isNotEmpty()) {
             upsertFoods(items)
@@ -272,7 +316,7 @@ interface ManualEventDao {
         ParsedResourceCacheEntity::class,
         ManualEventEntity::class
     ],
-    version = 6,
+    version = 7,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -292,13 +336,21 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        private val MIGRATION_6_7 = object : androidx.room.migration.Migration(6, 7) {
+            override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE cafeterias ADD COLUMN facilityType TEXT NOT NULL DEFAULT 'FOOD'")
+                db.execSQL("ALTER TABLE food_items ADD COLUMN facilityType TEXT NOT NULL DEFAULT 'FOOD'")
+                db.execSQL("ALTER TABLE food_items ADD COLUMN personGroupId INTEGER NOT NULL DEFAULT 27")
+            }
+        }
+
         fun getInstance(context: Context): AppDatabase {
             return INSTANCE ?: synchronized(this) {
                 INSTANCE ?: Room.databaseBuilder(
                     context.applicationContext,
                     AppDatabase::class.java,
                     "aut_food_db"
-                ).addMigrations(MIGRATION_5_6)
+                ).addMigrations(MIGRATION_5_6, MIGRATION_6_7)
                     .fallbackToDestructiveMigration()
                     .build()
                     .also { INSTANCE = it }

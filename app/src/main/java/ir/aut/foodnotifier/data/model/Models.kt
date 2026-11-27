@@ -27,10 +27,28 @@ enum class Gender(val labelFa: String) {
     }
 }
 
+enum class FacilityType(val labelFa: String) {
+    FOOD("سلف‌های غذا"),
+    POOL("استخر"),
+    GYM("باشگاه بدنسازی");
+
+    companion object {
+        fun fromGroupOrName(text: String): FacilityType {
+            val normalized = text.trim()
+            return when {
+                normalized.contains("استخر") -> POOL
+                normalized.contains("بدنسازی") || normalized.contains("باشگاه") -> GYM
+                else -> FOOD
+            }
+        }
+    }
+}
+
 data class Cafeteria(
     val id: Int,
     val name: String,
-    val personGroupId: Int = DEFAULT_PERSON_GROUP_ID
+    val personGroupId: Int = DEFAULT_PERSON_GROUP_ID,
+    val facilityType: FacilityType = FacilityType.FOOD
 ) {
     companion object {
         const val DEFAULT_PERSON_GROUP_ID = 27
@@ -42,10 +60,12 @@ data class FoodItem(
     val jalaliDate: String,      // e.g. "1405/09/07"
     val dayOfWeekFa: String,     // e.g. "شنبه"
     val gregorianDate: String,   // e.g. "2026-11-28"
-    val mealName: String,        // e.g. "ناهار"
-    val categoryName: String,    // e.g. "غذا"
+    val mealName: String,        // e.g. "ناهار" or "سانس 15:00 - 13:00"
+    val categoryName: String,    // e.g. "غذا" or "تربیت بدنی"
     val cafeteriaId: Int,
     val cafeteriaName: String,
+    val personGroupId: Int = Cafeteria.DEFAULT_PERSON_GROUP_ID,
+    val facilityType: FacilityType = FacilityType.FOOD,
     val foodId: Int,
     val foodProgramId: Int,
     val reserveRecordId: Long,
@@ -84,7 +104,15 @@ data class ReservesPageConfig(
     val restaurantParamName: String = "selectedRestaurantId",
     val reservePageIncludesPersonGroup: Boolean = true,
     val extractedReserveKeys: List<String> = emptyList(),
-    val debugReserveSnippet: String = ""
+    val debugReserveSnippet: String = "",
+    val defaultWalletId: String = "1"
+)
+
+data class ReserveMutationResult(
+    val success: Boolean,
+    val message: String,
+    val updatedCredit: String = "",
+    val updatedWeek: ParsedWeekResult? = null
 )
 
 data class WednesdayCheckOutcome(

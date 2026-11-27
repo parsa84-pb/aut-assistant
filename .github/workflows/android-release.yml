@@ -86,11 +86,6 @@ jobs:
         with:
           tag_name: ${{ steps.meta.outputs.tag }}
           name: دستیار امیرکبیر ${{ steps.meta.outputs.tag }}
+          body_path: .github/release-notes.md
           generate_release_notes: true
           files: ${{ steps.meta.outputs.apk_path }}
-          body: |
-            نسخه **${{ steps.meta.outputs.tag }}** اپلیکیشن **دستیار امیرکبیر (`aut-assistant`)**
-
-            - ساخته شده از طریق Vibe Coding با **Gemini 4 Hydrogen** در **Antigravity**
-            - فایل APK آماده نصب مستقیماً به این ریلیز پیوست شده است.
-            - خوشحال می‌شوم اگر ایده یا گزارش باگی دارید از طریق دایرکت تلگرام یا Issue با من در میان بگذارید!

@@ -166,6 +166,7 @@ private fun AutFoodRoot(
                     onJumpToToday = viewModel::jumpToToday,
                     onSetFilterMode = viewModel::setFilterMode,
                     onRefresh = viewModel::refreshMenus,
+                    onToggleReservation = viewModel::submitReservation,
                     onAddManualEvent = viewModel::addManualEvent,
                     onDeleteManualEvent = viewModel::deleteManualEvent
                 )

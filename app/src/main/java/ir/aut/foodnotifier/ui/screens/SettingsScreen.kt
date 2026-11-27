@@ -287,7 +287,7 @@ fun SettingsScreen(
 
         item {
             Text(
-                text = "سلف‌های تحت پایش (${state.gender.labelFa})",
+                text = "سلف‌ها و بخش‌های ورزشی (${state.gender.labelFa})",
                 style = MaterialTheme.typography.titleSmall,
                 fontWeight = FontWeight.Bold
             )
@@ -295,6 +295,9 @@ fun SettingsScreen(
 
         items(state.cafeterias, key = { it.id }) { cafeteria ->
             val checked = cafeteria.id !in state.excludedCafeteriaIds
+            val typeLabel = runCatching {
+                ir.aut.foodnotifier.data.model.FacilityType.valueOf(cafeteria.facilityType).labelFa
+            }.getOrDefault("")
             Card(shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth()) {
                 Row(
                     modifier = Modifier
@@ -306,11 +309,19 @@ fun SettingsScreen(
                         checked = checked,
                         onCheckedChange = { isChecked -> onToggleCafeteria(cafeteria.id, isChecked) }
                     )
-                    Text(
-                        text = cafeteria.name,
-                        style = MaterialTheme.typography.bodySmall,
-                        modifier = Modifier.weight(1f)
-                    )
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = cafeteria.name,
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                        if (cafeteria.facilityType != ir.aut.foodnotifier.data.model.FacilityType.FOOD.name) {
+                            Text(
+                                text = typeLabel,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                    }
                 }
             }
         }

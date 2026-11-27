@@ -5,9 +5,11 @@ import ir.aut.foodnotifier.data.local.CafeteriaEntity
 import ir.aut.foodnotifier.data.local.FoodItemEntity
 import ir.aut.foodnotifier.data.local.SecurePrefs
 import ir.aut.foodnotifier.data.model.Cafeteria
+import ir.aut.foodnotifier.data.model.FacilityType
 import ir.aut.foodnotifier.data.model.FoodItem
 import ir.aut.foodnotifier.data.model.Gender
 import ir.aut.foodnotifier.data.model.ParsedWeekResult
+import ir.aut.foodnotifier.data.model.ReserveMutationResult
 import ir.aut.foodnotifier.data.model.WednesdayCheckOutcome
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
@@ -111,7 +113,9 @@ class FoodRepository(
 
         val weekStartJalali = nextWeekResults.firstNotNullOfOrNull { it.weekStartJalali }
 
-        val existingEntities = dao.getCafeterias().associateBy { it.id }
+        val existingEntities = dao.getCafeterias()
+            .filter { it.facilityType == FacilityType.FOOD.name }
+            .associateBy { it.id }
         val updatedCafeterias = existingEntities.values.map { entity ->
             val matched = nextWeekResults.find { it.cafeteria.id == entity.id }
             val err = cafeteriaErrors[entity.id]
@@ -141,6 +145,7 @@ class FoodRepository(
                         id = caf.id,
                         name = caf.name,
                         personGroupId = caf.personGroupId,
+                        facilityType = caf.facilityType.name,
                         hasNextWeekMenu = matched?.hasPublishedMenu ?: false,
                         nextWeekStartJalali = matched?.weekStartJalali.orEmpty(),
                         lastError = cafeteriaErrors[caf.id]
@@ -151,7 +156,7 @@ class FoodRepository(
 
         val nextDates = nextWeekResults.flatMap { it.weekDates }.distinct()
         val nextFoods = nextWeekResults.flatMap { it.foods }.map(FoodItemEntity::fromDomain)
-        dao.replaceDatesFoods(nextDates, nextFoods)
+        dao.replaceDatesFoodsByType(FacilityType.FOOD.name, nextDates, nextFoods)
 
         val published = mutableListOf<Cafeteria>()
         val pending = mutableListOf<Cafeteria>()
@@ -204,6 +209,33 @@ class FoodRepository(
         )
     }
 
+    suspend fun submitReservation(
+        item: FoodItem,
+        targetReserved: Boolean
+    ): ReserveMutationResult {
+        val username = prefs.username
+        val password = prefs.password
+        check(username.isNotBlank() && password.isNotBlank()) {
+            "اطلاعات ورود ثبت نشده است."
+        }
+        val res = client.submitReservation(username, password, item, targetReserved)
+        if (res.updatedCredit.isNotBlank()) {
+            prefs.userCredit = res.updatedCredit
+        }
+        val week = res.updatedWeek
+        if (week != null && week.weekDates.isNotEmpty()) {
+            dao.replaceCafeteriaDatesFoods(
+                cafeteriaId = item.cafeteriaId,
+                personGroupId = item.personGroupId,
+                dates = week.weekDates,
+                items = week.foods.map(FoodItemEntity::fromDomain)
+            )
+        } else if (res.success) {
+            runCatching { syncAllWeeks() }
+        }
+        return res
+    }
+
     suspend fun getReservedFoodsForDate(jalaliDate: String): List<FoodItem> =
         dao.getReservedFoodsForDate(jalaliDate).map { it.toDomain() }
 
@@ -228,6 +260,7 @@ class FoodRepository(
                 id = c.id,
                 name = c.name,
                 personGroupId = c.personGroupId,
+                facilityType = c.facilityType.name,
                 hasNextWeekMenu = nextRes?.hasPublishedMenu ?: false,
                 nextWeekStartJalali = nextRes?.weekStartJalali.orEmpty(),
                 lastError = cafeteriaErrors[c.id],
