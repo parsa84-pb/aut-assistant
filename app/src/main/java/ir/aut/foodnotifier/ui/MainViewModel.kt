@@ -55,7 +55,7 @@ data class MainUiState(
     val courseDeadlines: List<CourseDeadline> = emptyList(),
     val manualEvents: List<ManualEvent> = emptyList(),
     val cafeterias: List<CafeteriaEntity> = emptyList(),
-    val excludedCafeteriaIds: Set<Int> = emptySet(),
+    val excludedFacilityKeys: Set<String> = emptySet(),
     val dailyNotificationEnabled: Boolean = true,
     val dailyNotifyWhenEmpty: Boolean = false,
     val dailyHour: Int = 8,
@@ -132,7 +132,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             courseDeadlines = deadlines,
             manualEvents = manualEvents,
             cafeterias = cafeterias,
-            excludedCafeteriaIds = prefs.excludedCafeteriaIds,
+            excludedFacilityKeys = prefs.excludedFacilityKeys,
             dailyNotificationEnabled = prefs.dailyNotificationEnabled,
             dailyNotifyWhenEmpty = prefs.dailyNotifyWhenEmpty,
             dailyHour = prefs.dailyNotificationHour,
@@ -439,15 +439,21 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun updateGender(newGender: Gender) {
         if (prefs.gender == newGender) return
         prefs.gender = newGender
-        prefs.excludedCafeteriaIds = emptySet()
+        prefs.excludedFacilityKeys = emptySet()
         bumpSettings()
         refreshMenus()
     }
 
-    fun toggleCafeteriaEnabled(cafeteriaId: Int, enabled: Boolean) {
-        val updated = prefs.excludedCafeteriaIds.toMutableSet()
-        if (enabled) updated.remove(cafeteriaId) else updated.add(cafeteriaId)
-        prefs.excludedCafeteriaIds = updated
+    fun toggleCafeteriaEnabled(compositeKey: String, enabled: Boolean) {
+        val updated = prefs.excludedFacilityKeys.toMutableSet()
+        if (enabled) {
+            updated.remove(compositeKey)
+            val suffixId = compositeKey.substringAfter('_', "")
+            if (suffixId.isNotEmpty()) updated.remove(suffixId)
+        } else {
+            updated.add(compositeKey)
+        }
+        prefs.excludedFacilityKeys = updated
         bumpSettings()
     }
 

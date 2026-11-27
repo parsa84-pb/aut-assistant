@@ -176,9 +176,13 @@ fun CalendarScreen(
         dayFoods.groupBy { it.cafeteriaName }
     }
 
-    val persistedErrors = remember(state.cafeterias, state.excludedCafeteriaIds) {
+    val persistedErrors = remember(state.cafeterias, state.excludedFacilityKeys) {
         state.cafeterias
-            .filter { it.id !in state.excludedCafeteriaIds && !it.lastError.isNullOrBlank() }
+            .filter {
+                it.compositeKey !in state.excludedFacilityKeys &&
+                    it.id.toString() !in state.excludedFacilityKeys &&
+                    !it.lastError.isNullOrBlank()
+            }
             .joinToString("\n") { "• خطا در ${it.name}: ${it.lastError}" }
     }
     val combinedError = state.errorMessage?.takeIf { it.isNotBlank() }

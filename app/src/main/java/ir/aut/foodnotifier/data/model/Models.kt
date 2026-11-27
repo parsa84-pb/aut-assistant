@@ -50,6 +50,9 @@ data class Cafeteria(
     val personGroupId: Int = DEFAULT_PERSON_GROUP_ID,
     val facilityType: FacilityType = FacilityType.FOOD
 ) {
+    val compositeKey: String
+        get() = "${personGroupId}_$id"
+
     companion object {
         const val DEFAULT_PERSON_GROUP_ID = 27
     }

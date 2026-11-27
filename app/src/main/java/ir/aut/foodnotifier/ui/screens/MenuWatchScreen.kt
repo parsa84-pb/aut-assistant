@@ -48,9 +48,12 @@ fun MenuWatchScreen(
     state: MainUiState,
     onRunWednesdayCheckNow: () -> Unit
 ) {
-    val activeCafeterias = remember(state.cafeterias, state.excludedCafeteriaIds) {
+    val activeCafeterias = remember(state.cafeterias, state.excludedFacilityKeys) {
         state.cafeterias.filter {
-            it.facilityType == FacilityType.FOOD.name && it.id !in state.excludedCafeteriaIds
+            it.facilityType == FacilityType.FOOD.name &&
+                !it.name.contains("مکمل") &&
+                it.compositeKey !in state.excludedFacilityKeys &&
+                it.id.toString() !in state.excludedFacilityKeys
         }
     }
     val nextTriggerFormatted = remember(state.wednesdayWatcherEnabled, state.lastWednesdayCheckEpochMillis) {
@@ -175,7 +178,7 @@ fun MenuWatchScreen(
             )
         }
 
-        items(activeCafeterias, key = { it.id }) { cafeteria ->
+        items(activeCafeterias, key = { it.compositeKey }) { cafeteria ->
             CafeteriaStatusCard(cafeteria)
         }
     }

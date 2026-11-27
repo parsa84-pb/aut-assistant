@@ -21,7 +21,8 @@ import kotlinx.coroutines.flow.Flow
 
 @Entity(tableName = "cafeterias")
 data class CafeteriaEntity(
-    @PrimaryKey val id: Int,
+    @PrimaryKey val compositeKey: String,
+    val id: Int,
     val name: String,
     val personGroupId: Int,
     val facilityType: String = FacilityType.FOOD.name,
@@ -115,10 +116,10 @@ data class FoodItemEntity(
 
 @Dao
 interface FoodDao {
-    @Query("SELECT * FROM cafeterias ORDER BY name ASC")
+    @Query("SELECT * FROM cafeterias ORDER BY facilityType ASC, personGroupId ASC, name ASC")
     fun observeCafeterias(): Flow<List<CafeteriaEntity>>
 
-    @Query("SELECT * FROM cafeterias ORDER BY name ASC")
+    @Query("SELECT * FROM cafeterias ORDER BY facilityType ASC, personGroupId ASC, name ASC")
     suspend fun getCafeterias(): List<CafeteriaEntity>
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
@@ -316,7 +317,7 @@ interface ManualEventDao {
         ParsedResourceCacheEntity::class,
         ManualEventEntity::class
     ],
-    version = 7,
+    version = 8,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -344,13 +345,34 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        private val MIGRATION_7_8 = object : androidx.room.migration.Migration(7, 8) {
+            override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+                db.execSQL("DROP TABLE IF EXISTS cafeterias")
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS cafeterias (
+                        compositeKey TEXT NOT NULL PRIMARY KEY,
+                        id INTEGER NOT NULL,
+                        name TEXT NOT NULL,
+                        personGroupId INTEGER NOT NULL,
+                        facilityType TEXT NOT NULL DEFAULT 'FOOD',
+                        hasNextWeekMenu INTEGER NOT NULL DEFAULT 0,
+                        nextWeekStartJalali TEXT NOT NULL DEFAULT '',
+                        lastError TEXT,
+                        updatedAtMillis INTEGER NOT NULL DEFAULT 0
+                    )
+                    """.trimIndent()
+                )
+            }
+        }
+
         fun getInstance(context: Context): AppDatabase {
             return INSTANCE ?: synchronized(this) {
                 INSTANCE ?: Room.databaseBuilder(
                     context.applicationContext,
                     AppDatabase::class.java,
                     "aut_food_db"
-                ).addMigrations(MIGRATION_5_6, MIGRATION_6_7)
+                ).addMigrations(MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8)
                     .fallbackToDestructiveMigration()
                     .build()
                     .also { INSTANCE = it }

@@ -252,4 +252,52 @@ class AutFoodParserTest {
         assertFalse(failOk)
         assertEquals("ثبت با مشکل مواجه شده است لطفا دوباره امتحان کنید", failMsg)
     }
+
+    @Test
+    fun resolveActiveGroupsForConfig_supportsDormAndSupplementaryWithoutCrossGender() {
+        val dormMaleConfig = ir.aut.foodnotifier.data.model.ReservesPageConfig(
+            userProfile = ir.aut.foodnotifier.data.model.UserProfile(),
+            personGroups = mapOf(
+                28 to "دانشجویان روزانه خوابگاهی",
+                47 to "غذای مکمل خوابگاهی",
+                60 to "استخر پسران",
+                62 to "بدنسازی پسران"
+            )
+        )
+        val dormGroups = ir.aut.foodnotifier.data.remote.AutFoodClient.resolveActiveGroupsForConfig(
+            dormMaleConfig,
+            ir.aut.foodnotifier.data.model.Gender.MALE
+        )
+        assertEquals(listOf(28, 47, 60, 62), dormGroups.map { it.first })
+        assertEquals(
+            listOf(
+                ir.aut.foodnotifier.data.model.FacilityType.FOOD,
+                ir.aut.foodnotifier.data.model.FacilityType.FOOD,
+                ir.aut.foodnotifier.data.model.FacilityType.POOL,
+                ir.aut.foodnotifier.data.model.FacilityType.GYM
+            ),
+            dormGroups.map { it.third }
+        )
+
+        val nonDormFemaleConfig = ir.aut.foodnotifier.data.model.ReservesPageConfig(
+            userProfile = ir.aut.foodnotifier.data.model.UserProfile(),
+            personGroups = mapOf(
+                27 to "دانشجویان روزانه",
+                46 to "غذای مکمل",
+                60 to "استخر پسران",
+                61 to "استخر دختران",
+                62 to "بدنسازی پسران",
+                63 to "بدنسازی دختران"
+            )
+        )
+        val nonDormGroups = ir.aut.foodnotifier.data.remote.AutFoodClient.resolveActiveGroupsForConfig(
+            nonDormFemaleConfig,
+            ir.aut.foodnotifier.data.model.Gender.FEMALE
+        )
+        assertEquals(listOf(27, 46, 61, 63), nonDormGroups.map { it.first })
+
+        assertTrue(ir.aut.foodnotifier.data.model.Gender.MALE.matchesCafeteriaName("فروشگاه صبحانه- دیلی مارکت"))
+        assertTrue(ir.aut.foodnotifier.data.model.Gender.MALE.matchesCafeteriaName("سلف شام خوابگاه برادران"))
+        assertFalse(ir.aut.foodnotifier.data.model.Gender.MALE.matchesCafeteriaName("سلف شام خوابگاه خواهران"))
+    }
 }

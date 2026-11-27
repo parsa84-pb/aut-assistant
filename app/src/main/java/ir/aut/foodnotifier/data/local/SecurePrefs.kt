@@ -52,18 +52,21 @@ class SecurePrefs(context: Context) {
         set(value) = prefs.edit().putString(KEY_CREDIT, value).apply()
 
     /**
-     * Optional subset of cafeteria IDs disabled by the user in Settings.
-     * By default all cafeterias matching the chosen gender are active.
+     * Optional subset of cafeteria keys (`"personGroupId_cafeteriaId"` or legacy numeric `"cafeteriaId"`)
+     * disabled by the user in Settings.
      */
-    var excludedCafeteriaIds: Set<Int>
-        get() = prefs.getStringSet(KEY_EXCLUDED_CAFETERIAS, emptySet())
-            ?.mapNotNull { it.toIntOrNull() }
-            ?.toSet() ?: emptySet()
+    var excludedFacilityKeys: Set<String>
+        get() = prefs.getStringSet(KEY_EXCLUDED_CAFETERIAS, emptySet())?.toSet() ?: emptySet()
         set(value) {
             prefs.edit()
-                .putStringSet(KEY_EXCLUDED_CAFETERIAS, value.map { it.toString() }.toSet())
+                .putStringSet(KEY_EXCLUDED_CAFETERIAS, value)
                 .apply()
         }
+
+    fun isFacilityExcluded(personGroupId: Int, cafeteriaId: Int): Boolean {
+        val keys = excludedFacilityKeys
+        return "${personGroupId}_$cafeteriaId" in keys || cafeteriaId.toString() in keys
+    }
 
     var dailyNotificationEnabled: Boolean
         get() = prefs.getBoolean(KEY_DAILY_NOTIF_ENABLED, true)

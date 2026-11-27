@@ -72,7 +72,7 @@ class FoodRepository(
             username = username,
             password = password,
             gender = gender,
-            excludedCafeteriaIds = prefs.excludedCafeteriaIds
+            excludedFacilityKeys = prefs.excludedFacilityKeys
         )
 
         if (fetched.config.userProfile.fullName.isNotBlank()) {
@@ -105,7 +105,7 @@ class FoodRepository(
             username = username,
             password = password,
             gender = gender,
-            excludedCafeteriaIds = prefs.excludedCafeteriaIds
+            excludedFacilityKeys = prefs.excludedFacilityKeys
         )
         val activeCafeterias = fetchRes.activeCafeterias
         val nextWeekResults = fetchRes.nextWeekResults
@@ -114,11 +114,11 @@ class FoodRepository(
         val weekStartJalali = nextWeekResults.firstNotNullOfOrNull { it.weekStartJalali }
 
         val existingEntities = dao.getCafeterias()
-            .filter { it.facilityType == FacilityType.FOOD.name }
-            .associateBy { it.id }
+            .filter { it.facilityType == FacilityType.FOOD.name && !it.name.contains("مکمل") }
+            .associateBy { it.compositeKey }
         val updatedCafeterias = existingEntities.values.map { entity ->
-            val matched = nextWeekResults.find { it.cafeteria.id == entity.id }
-            val err = cafeteriaErrors[entity.id]
+            val matched = nextWeekResults.find { it.cafeteria.compositeKey == entity.compositeKey }
+            val err = cafeteriaErrors[entity.compositeKey]
             if (matched != null) {
                 entity.copy(
                     hasNextWeekMenu = matched.hasPublishedMenu,
@@ -140,15 +140,16 @@ class FoodRepository(
         } else {
             dao.upsertCafeterias(
                 activeCafeterias.map { caf ->
-                    val matched = nextWeekResults.find { it.cafeteria.id == caf.id }
+                    val matched = nextWeekResults.find { it.cafeteria.compositeKey == caf.compositeKey }
                     CafeteriaEntity(
+                        compositeKey = caf.compositeKey,
                         id = caf.id,
                         name = caf.name,
                         personGroupId = caf.personGroupId,
                         facilityType = caf.facilityType.name,
                         hasNextWeekMenu = matched?.hasPublishedMenu ?: false,
                         nextWeekStartJalali = matched?.weekStartJalali.orEmpty(),
-                        lastError = cafeteriaErrors[caf.id]
+                        lastError = cafeteriaErrors[caf.compositeKey]
                     )
                 }
             )
@@ -169,10 +170,10 @@ class FoodRepository(
             emptySet()
         }
 
-        val resultsById = nextWeekResults.associateBy { it.cafeteria.id }
+        val resultsByKey = nextWeekResults.associateBy { it.cafeteria.compositeKey }
         for (caf in activeCafeterias) {
-            val res = resultsById[caf.id]
-            val err = cafeteriaErrors[caf.id]
+            val res = resultsByKey[caf.compositeKey]
+            val err = cafeteriaErrors[caf.compositeKey]
             if (res == null) {
                 if (err != null) failedMap[caf] = err else pending.add(caf)
                 continue
@@ -251,19 +252,20 @@ class FoodRepository(
         currentWeek: List<ParsedWeekResult>,
         nextWeek: List<ParsedWeekResult>,
         extraWeeks: List<ParsedWeekResult>,
-        cafeteriaErrors: Map<Int, String>
+        cafeteriaErrors: Map<String, String>
     ) {
-        val nextById = nextWeek.associateBy { it.cafeteria.id }
+        val nextByKey = nextWeek.associateBy { it.cafeteria.compositeKey }
         val cafeteriaEntities = allGenderCafeterias.map { c ->
-            val nextRes = nextById[c.id]
+            val nextRes = nextByKey[c.compositeKey]
             CafeteriaEntity(
+                compositeKey = c.compositeKey,
                 id = c.id,
                 name = c.name,
                 personGroupId = c.personGroupId,
                 facilityType = c.facilityType.name,
                 hasNextWeekMenu = nextRes?.hasPublishedMenu ?: false,
                 nextWeekStartJalali = nextRes?.weekStartJalali.orEmpty(),
-                lastError = cafeteriaErrors[c.id],
+                lastError = cafeteriaErrors[c.compositeKey],
                 updatedAtMillis = System.currentTimeMillis()
             )
         }
@@ -280,13 +282,13 @@ class FoodRepository(
 
     fun buildCafeteriaWarning(
         cafeterias: List<Cafeteria>,
-        errors: Map<Int, String>,
+        errors: Map<String, String>,
         debugSnippet: String = ""
     ): String? {
         if (errors.isEmpty()) return null
-        val namesById = cafeterias.associate { it.id to it.name }
-        val lines = errors.entries.joinToString("\n") { (id, msg) ->
-            "• خطا در ${namesById[id] ?: "سلف $id"}: $msg"
+        val namesByKey = cafeterias.associate { it.compositeKey to it.name }
+        val lines = errors.entries.joinToString("\n") { (key, msg) ->
+            "• خطا در ${namesByKey[key] ?: "سلف $key"}: $msg"
         }
         return if (debugSnippet.isNotBlank()) {
             "$lines\n\n[JS]: $debugSnippet"

@@ -34,13 +34,13 @@ data class MultiWeekFetchResult(
     val currentWeek: List<ParsedWeekResult>,
     val nextWeek: List<ParsedWeekResult>,
     val extraWeeks: List<ParsedWeekResult> = emptyList(),
-    val cafeteriaErrors: Map<Int, String> = emptyMap()
+    val cafeteriaErrors: Map<String, String> = emptyMap()
 )
 
 data class NextWeekFetchResult(
     val activeCafeterias: List<Cafeteria>,
     val nextWeekResults: List<ParsedWeekResult>,
-    val cafeteriaErrors: Map<Int, String> = emptyMap()
+    val cafeteriaErrors: Map<String, String> = emptyMap()
 )
 
 private class InMemoryCookieJar : CookieJar {
@@ -162,14 +162,25 @@ class AutFoodClient {
         val reservesResp = if (postFinalUrl.contains("/Reserves", ignoreCase = true)) {
             postFinalUrl to postFinalHtml
         } else {
-            executeGet(RESERVES_URL)
+            val firstGet = executeGet(RESERVES_URL)
+            if (!firstGet.first.contains("/Reserves", ignoreCase = true)) {
+                executeGet(RESERVES_URL)
+            } else {
+                firstGet
+            }
         }
 
         if (AutFoodParser.isCasLoginPage(reservesResp.first, reservesResp.second)) {
             return AuthResult.Failure("ورود به سامانه تغذیه تکمیل نشد. لطفاً دوباره تلاش کنید.")
         }
 
-        val config = AutFoodParser.parseReservesPageConfig(reservesResp.second)
+        var config = AutFoodParser.parseReservesPageConfig(reservesResp.second)
+        if (config.personGroups.isEmpty()) {
+            val retryRes = executeGet(RESERVES_URL)
+            if (!AutFoodParser.isCasLoginPage(retryRes.first, retryRes.second)) {
+                config = AutFoodParser.parseReservesPageConfig(retryRes.second)
+            }
+        }
         cachedConfig = config
         return AuthResult.Success(config)
     }
@@ -178,7 +189,7 @@ class AutFoodClient {
         username: String,
         password: String,
         gender: Gender,
-        excludedCafeteriaIds: Set<Int>
+        excludedFacilityKeys: Set<String>
     ): MultiWeekFetchResult = withContext(Dispatchers.IO) {
         sessionMutex.withLock {
             val config = ensureAuthenticatedLocked(username, password)
@@ -188,12 +199,21 @@ class AutFoodClient {
             val currentWeekResults = mutableListOf<ParsedWeekResult>()
             val nextWeekResults = mutableListOf<ParsedWeekResult>()
             val extraWeeksResults = mutableListOf<ParsedWeekResult>()
-            val cafeteriaErrors = linkedMapOf<Int, String>()
+            val cafeteriaErrors = linkedMapOf<String, String>()
 
-            for ((groupId, facilityType) in groupsToFetch) {
-                val groupCafs = runCatching {
+            for ((groupId, groupLabel, facilityType) in groupsToFetch) {
+                val rawCafs = runCatching {
                     fetchCafeteriasLocked(config, groupId, facilityType)
                 }.getOrElse { emptyList() }
+
+                val isMokammel = groupLabel.contains("مکمل")
+                val groupCafs = if (isMokammel) {
+                    rawCafs.map { caf ->
+                        if (caf.name.contains("مکمل")) caf else caf.copy(name = "${caf.name} (غذای مکمل)")
+                    }
+                } else {
+                    rawCafs
+                }
 
                 val genderCafs = if (facilityType == FacilityType.FOOD) {
                     groupCafs.filter { gender.matchesCafeteriaName(it.name) }
@@ -202,7 +222,9 @@ class AutFoodClient {
                 }
                 allDiscoveredCafeterias.addAll(genderCafs)
 
-                val activeGroupCafs = genderCafs.filter { it.id !in excludedCafeteriaIds }
+                val activeGroupCafs = genderCafs.filter {
+                    it.compositeKey !in excludedFacilityKeys && it.id.toString() !in excludedFacilityKeys
+                }
                 if (activeGroupCafs.isEmpty()) continue
 
                 // 1. Initialize server-side session for this PersonGroup with first succeeding facility
@@ -213,7 +235,7 @@ class AutFoodClient {
                         initIndex = idx
                         break
                     } else {
-                        cafeteriaErrors[cafeteria.id] =
+                        cafeteriaErrors[cafeteria.compositeKey] =
                             initRes.exceptionOrNull()?.message ?: "خطای نامشخص"
                     }
                 }
@@ -234,7 +256,7 @@ class AutFoodClient {
                         )
                     )
                 } else {
-                    cafeteriaErrors[initCaf.id] = resetHtml.exceptionOrNull()?.message ?: "خطا در دریافت هفته جاری"
+                    cafeteriaErrors[initCaf.compositeKey] = resetHtml.exceptionOrNull()?.message ?: "خطا در دریافت هفته جاری"
                 }
 
                 // 3. Collect previous week (offset -1) non-fatally for calendar history
@@ -265,7 +287,7 @@ class AutFoodClient {
                         )
                     )
                 }.onFailure { err ->
-                    cafeteriaErrors.putIfAbsent(initCaf.id, err.message ?: "خطا در دریافت هفته بعد")
+                    cafeteriaErrors.putIfAbsent(initCaf.compositeKey, err.message ?: "خطا در دریافت هفته بعد")
                 }
 
                 // 5. Also check week +2 non-fatally in case two future weeks are published
@@ -285,7 +307,7 @@ class AutFoodClient {
 
             MultiWeekFetchResult(
                 config = config,
-                cafeterias = allDiscoveredCafeterias.distinctBy { it.id },
+                cafeterias = allDiscoveredCafeterias.distinctBy { it.compositeKey },
                 currentWeek = currentWeekResults,
                 nextWeek = nextWeekResults,
                 extraWeeks = extraWeeksResults,
@@ -390,16 +412,18 @@ class AutFoodClient {
     private fun resolveActiveGroups(
         config: ReservesPageConfig,
         gender: Gender
-    ): List<Pair<Int, FacilityType>> {
-        val result = mutableListOf(Cafeteria.DEFAULT_PERSON_GROUP_ID to FacilityType.FOOD)
-        for ((groupId, label) in config.personGroups) {
-            if (groupId == Cafeteria.DEFAULT_PERSON_GROUP_ID) continue
-            val type = FacilityType.fromGroupOrName(label)
-            if (type != FacilityType.FOOD && gender.matchesCafeteriaName(label)) {
-                result.add(groupId to type)
-            }
-        }
-        return result.distinctBy { it.first }
+    ): List<Triple<Int, String, FacilityType>> = resolveActiveGroupsForConfig(config, gender)
+
+    private fun resolveWednesdayFoodGroupId(
+        config: ReservesPageConfig,
+        gender: Gender
+    ): Int {
+        val primary = config.personGroups.entries.firstOrNull { (_, label) ->
+            FacilityType.fromGroupOrName(label) == FacilityType.FOOD &&
+                !label.contains("مکمل") &&
+                gender.matchesCafeteriaName(label)
+        }?.key
+        return primary ?: Cafeteria.DEFAULT_PERSON_GROUP_ID
     }
 
     private fun collectCafeteriasAtCurrentCursorLocked(
@@ -407,7 +431,7 @@ class AutFoodClient {
         activeCafeterias: List<Cafeteria>,
         firstCafIndex: Int,
         firstHtml: String,
-        cafeteriaErrors: MutableMap<Int, String>?
+        cafeteriaErrors: MutableMap<String, String>?
     ): List<ParsedWeekResult> {
         val results = mutableListOf<ParsedWeekResult>()
         results.add(AutFoodParser.parseWeekHtml(firstHtml, activeCafeterias[firstCafIndex]))
@@ -420,7 +444,7 @@ class AutFoodClient {
                     results.add(AutFoodParser.parseWeekHtml(html, cafeteria))
                 },
                 onFailure = { err ->
-                    cafeteriaErrors?.putIfAbsent(cafeteria.id, err.message ?: "خطا در دریافت")
+                    cafeteriaErrors?.putIfAbsent(cafeteria.compositeKey, err.message ?: "خطا در دریافت")
                 }
             )
         }
@@ -431,19 +455,22 @@ class AutFoodClient {
         username: String,
         password: String,
         gender: Gender,
-        excludedCafeteriaIds: Set<Int>
+        excludedFacilityKeys: Set<String>
     ): NextWeekFetchResult = withContext(Dispatchers.IO) {
         sessionMutex.withLock {
             val config = ensureAuthenticatedLocked(username, password)
-            val allCafeterias = fetchCafeteriasLocked(config, Cafeteria.DEFAULT_PERSON_GROUP_ID)
+            val primaryGroupId = resolveWednesdayFoodGroupId(config, gender)
+            val allCafeterias = fetchCafeteriasLocked(config, primaryGroupId, FacilityType.FOOD)
             val activeCafeterias = allCafeterias.filter {
-                gender.matchesCafeteriaName(it.name) && it.id !in excludedCafeteriaIds
+                gender.matchesCafeteriaName(it.name) &&
+                    it.compositeKey !in excludedFacilityKeys &&
+                    it.id.toString() !in excludedFacilityKeys
             }
             if (activeCafeterias.isEmpty()) {
                 return@withLock NextWeekFetchResult(emptyList(), emptyList(), emptyMap())
             }
 
-            val cafeteriaErrors = linkedMapOf<Int, String>()
+            val cafeteriaErrors = linkedMapOf<String, String>()
             var initCafeteria: Cafeteria? = null
             for (cafeteria in activeCafeterias) {
                 val initRes = runCatching { fetchReservePageHtmlLocked(config, cafeteria) }
@@ -451,7 +478,7 @@ class AutFoodClient {
                     initCafeteria = cafeteria
                     break
                 } else {
-                    cafeteriaErrors[cafeteria.id] =
+                    cafeteriaErrors[cafeteria.compositeKey] =
                         initRes.exceptionOrNull()?.message ?: "خطای نامشخص"
                 }
             }
@@ -466,14 +493,14 @@ class AutFoodClient {
             val nextWeekResults = mutableListOf<ParsedWeekResult>()
             nextWeekResults.add(AutFoodParser.parseWeekHtml(firstNextHtml, initCafeteria))
             for (cafeteria in activeCafeterias) {
-                if (cafeteria.id == initCafeteria.id) continue
+                if (cafeteria.compositeKey == initCafeteria.compositeKey) continue
                 val res = runCatching { fetchReservePageHtmlLocked(config, cafeteria) }
                 res.fold(
                     onSuccess = { html ->
                         nextWeekResults.add(AutFoodParser.parseWeekHtml(html, cafeteria))
                     },
                     onFailure = { err ->
-                        cafeteriaErrors.putIfAbsent(cafeteria.id, err.message ?: "خطا در دریافت")
+                        cafeteriaErrors.putIfAbsent(cafeteria.compositeKey, err.message ?: "خطا در دریافت")
                     }
                 )
             }
@@ -483,8 +510,11 @@ class AutFoodClient {
     }
 
     private fun ensureAuthenticatedLocked(username: String, password: String): ReservesPageConfig {
-        val probe = executeGet(RESERVES_URL)
+        var probe = executeGet(RESERVES_URL)
         if (!AutFoodParser.isCasLoginPage(probe.first, probe.second)) {
+            if (!probe.first.contains("/Reserves", ignoreCase = true)) {
+                probe = executeGet(RESERVES_URL)
+            }
             val cfg = AutFoodParser.parseReservesPageConfig(probe.second)
             cachedConfig = cfg
             return cfg
@@ -705,5 +735,26 @@ class AutFoodClient {
 
         private const val USER_AGENT =
             "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Mobile Safari/537.36"
+
+        fun resolveActiveGroupsForConfig(
+            config: ReservesPageConfig,
+            gender: Gender
+        ): List<Triple<Int, String, FacilityType>> {
+            if (config.personGroups.isEmpty()) {
+                return listOf(Triple(Cafeteria.DEFAULT_PERSON_GROUP_ID, "دانشجویان روزانه", FacilityType.FOOD))
+            }
+            val result = mutableListOf<Triple<Int, String, FacilityType>>()
+            for ((groupId, label) in config.personGroups) {
+                val type = FacilityType.fromGroupOrName(label)
+                if (gender.matchesCafeteriaName(label)) {
+                    result.add(Triple(groupId, label, type))
+                }
+            }
+            return if (result.isNotEmpty()) {
+                result.distinctBy { it.first }
+            } else {
+                listOf(Triple(Cafeteria.DEFAULT_PERSON_GROUP_ID, "دانشجویان روزانه", FacilityType.FOOD))
+            }
+        }
     }
 }

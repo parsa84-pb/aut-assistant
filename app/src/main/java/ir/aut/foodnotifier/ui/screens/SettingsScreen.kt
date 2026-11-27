@@ -54,7 +54,7 @@ fun SettingsScreen(
     onSelectThemeMode: (AppThemeMode) -> Unit,
     onSelectThemePalette: (AppThemePalette) -> Unit,
     onUpdateGender: (Gender) -> Unit,
-    onToggleCafeteria: (Int, Boolean) -> Unit,
+    onToggleCafeteria: (String, Boolean) -> Unit,
     onToggleDailyNotification: (Boolean) -> Unit,
     onToggleDailyNotifyWhenEmpty: (Boolean) -> Unit,
     onSelectDailyHour: (Int, Int) -> Unit,
@@ -298,8 +298,9 @@ fun SettingsScreen(
             )
         }
 
-        items(state.cafeterias, key = { it.id }) { cafeteria ->
-            val checked = cafeteria.id !in state.excludedCafeteriaIds
+        items(state.cafeterias, key = { it.compositeKey }) { cafeteria ->
+            val checked = cafeteria.compositeKey !in state.excludedFacilityKeys &&
+                cafeteria.id.toString() !in state.excludedFacilityKeys
             val typeLabel = runCatching {
                 ir.aut.foodnotifier.data.model.FacilityType.valueOf(cafeteria.facilityType).labelFa
             }.getOrDefault("")
@@ -312,7 +313,7 @@ fun SettingsScreen(
                 ) {
                     Checkbox(
                         checked = checked,
-                        onCheckedChange = { isChecked -> onToggleCafeteria(cafeteria.id, isChecked) }
+                        onCheckedChange = { isChecked -> onToggleCafeteria(cafeteria.compositeKey, isChecked) }
                     )
                     Column(modifier = Modifier.weight(1f)) {
                         Text(

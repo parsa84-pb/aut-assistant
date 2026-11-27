@@ -1,17 +1,20 @@
-### تغییرات نسخه ۲.۳.۱ (`v2.3.1`)
+### تغییرات نسخه ۲.۳.۲ (`v2.3.2`)
 
-- **رفع هشدار Google Play Protect (`Harmful app blocked`):**
-  - مجوز `REQUEST_INSTALL_PACKAGES` و دانلودر مستقیم `.apk` درون‌برنامه‌ای حذف شد تا سیستم امنیتی Play Protect اپلیکیشن را به‌اشتباه به‌عنوان دانلودر/دراپر علامت‌گذاری نکند.
-  - بررسی خودکار نسخه جدید و نمایش تغییرات نسخه در داخل اپ همچنان فعال است و دانلود فایل آپدیت با یک لمس از طریق مرورگر گوشی انجام می‌شود.
-- **حفظ امضای ثابت و همیشگی (`Release Signing Keystore`):**
-  - به لطف کلید امضای ثابت گیت‌هاب، تمام آپدیت‌های بعدی پس از دانلود بدون نیاز به Uninstall و بدون حذف داده‌ها مستقیم روی نسخه فعلی نصب می‌شوند.
+- **پشتیبانی کامل از سلف‌های خوابگاهی:**
+  - تشخیص پویا و خودکار گروه سلف کاربر از سامانه (`دانشجویان روزانه خوابگاهی` با شناسه `۲۸` برای خوابگاهی‌ها و `دانشجویان روزانه` با شناسه `۲۷` برای غیرخوابگاهی‌ها).
+  - نمایش سلف‌های اختصاصی خوابگاهی (مانند «فروشگاه صبحانه - دیلی مارکت»، «سلف شام خوابگاه برادران/خواهران» و «سلف خوابگاه موقوفه ناصرالاسلامی») فقط برای دانشجویان خوابگاهی بدون نمایش آن‌ها در اکانت‌های غیرخوابگاهی.
+- **افزودن منوی «غذای مکمل» برای هر دو گروه:**
+  - لود خودکار سلف‌های «غذای مکمل» / «غذای مکمل خوابگاهی» (از جمله رستوران باغ دانش و منوهای مکمل سلف‌ها) با جداسازی کلید دیتابیس (`personGroupId_cafeteriaId`) برای جلوگیری از تداخل سلف‌های هم‌شناسه با منوی عادی.
+- **رفع خطای ریدایرکت ورود در برخی اکانت‌ها:**
+  - مدیریت کامل ریدایرکت میانی `Index2` پس از ورود و تلاش مجدد برای دریافت کامل صفحه رزرو.
 
 ---
 
-### What's New in v2.3.1
+### What's New in v2.3.2
 
-- **Google Play Protect Fix:** Removed `REQUEST_INSTALL_PACKAGES`, `FileProvider`, and the in-app APK downloader to eliminate false-positive "Harmful app blocked" warnings while keeping automatic GitHub release update detection + one-tap browser download.
-- **Persistent Release Signing:** All releases share the same permanent keystore, ensuring seamless in-place upgrades without uninstalling.
+- **Dormitory Cafeteria Support:** Dynamically resolves each account's `PersonGroup` from the portal (`28` for dorm students vs `27` for non-dorm students), bringing dorm-only cafeterias (Daily Market breakfast, dorm dinner halls, Naserol-Eslami dorm) exclusively to dorm accounts.
+- **Supplementary Food (`غذای مکمل`):** Automatically loads supplementary meal menus for both dorm and non-dorm accounts using composite keys (`personGroupId_cafeteriaId`) to prevent Room ID collisions with regular daily meals.
+- **Login Redirect Hardening:** Handles intermediate `Index2` redirects reliably before parsing reservation groups.
 
 ---
 *ساخته‌شده با Vibe Coding توسط **Gemini 4 Hydrogen** در **Antigravity** — خوشحال می‌شوم ایده‌ها و باگ‌ها را از طریق دایرکت تلگرام یا Issue به اشتراک بگذارید!*
