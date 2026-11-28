@@ -25,7 +25,7 @@ compose.desktop {
         nativeDistributions {
             targetFormats(TargetFormat.Deb, TargetFormat.Dmg)
             packageName = "AUT-Assistant"
-            packageVersion = "2.5.0"
+            packageVersion = "3.0.0"
             description = "دستیار امیرکبیر - تقویم غذا، استخر و باشگاه و ددلاین‌های کورسز"
             vendor = "Mahbodbe"
 

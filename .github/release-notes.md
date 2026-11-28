@@ -1,4 +1,4 @@
-### تغییرات نسخه ۲.۵.۰ (`v2.5.0`)
+### تغییرات نسخه ۳.۰.۰ (`v3.0.0`)
 
 - **انتشار رسمی نسخه دسکتاپ (ویندوز، لینوکس و مک) با معماری یکپارچه `:shared`:**
   - جداسازی تمام منطق برنامه (احراز هویت CAS، پارس غذا و کورسز، تقویم شمسی، موتور رزرو خودکار و رابط کاربری Jetpack/Compose) در ماژول مشترک **Kotlin Multiplatform (`:shared`)**.
@@ -10,7 +10,7 @@
 
 ---
 
-### What's New in v2.5.0
+### What's New in v3.0.0
 
 - **Official Multiplatform Desktop Release (Windows, Linux & macOS) via `:shared` KMP:**
   - Extracted core networking, CAS authentication, HTML/PDF parsing, Jalali utilities, `AutoReservePlanner`, and shared Compose UI into Kotlin Multiplatform `:shared` (`android` + `desktop` targets).

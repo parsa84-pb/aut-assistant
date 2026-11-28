@@ -87,7 +87,7 @@ data class MainUiState(
 )
 
 data class UpdateUiState(
-    val currentVersion: String = "2.5.0",
+    val currentVersion: String = "3.0.0",
     val availableRelease: AppReleaseInfo? = null,
     val isChecking: Boolean = false,
     val statusMessage: String? = null,
