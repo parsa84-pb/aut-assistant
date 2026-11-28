@@ -1,8 +1,6 @@
 package ir.aut.foodnotifier.data.remote
 
-import android.content.Context
-import android.content.Intent
-import androidx.core.net.toUri
+import ir.aut.foodnotifier.data.local.PlatformTarget
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
@@ -17,13 +15,22 @@ data class AppReleaseInfo(
     val releaseNotes: String,
     val apkDownloadUrl: String,
     val apkSizeBytes: Long,
-    val htmlUrl: String
+    val htmlUrl: String,
+    val windowsDownloadUrl: String = "",
+    val windowsSizeBytes: Long = 0L,
+    val linuxDownloadUrl: String = "",
+    val linuxSizeBytes: Long = 0L,
+    val macDownloadUrl: String = "",
+    val macSizeBytes: Long = 0L
 )
 
 object AppUpdateManager {
 
     private const val LATEST_RELEASE_API =
         "https://api.github.com/repos/Mahbodbe/aut-assistant/releases/latest"
+
+    private const val REPO_RELEASES_FALLBACK =
+        "https://github.com/Mahbodbe/aut-assistant/releases/latest"
 
     private val apiClient = OkHttpClient.Builder()
         .connectTimeout(10, TimeUnit.SECONDS)
@@ -36,7 +43,7 @@ object AppUpdateManager {
                 .url(LATEST_RELEASE_API)
                 .get()
                 .header("Accept", "application/vnd.github+json")
-                .header("User-Agent", "AUT-Assistant-Android/$currentVersion")
+                .header("User-Agent", "AUT-Assistant/$currentVersion")
                 .build()
 
             val body = apiClient.newCall(req).execute().use { resp ->
@@ -63,21 +70,40 @@ object AppUpdateManager {
         if (versionName.isBlank()) return null
 
         val notes = root.optString("body").trim()
-        val htmlUrl = root.optString("html_url")
-            .ifBlank { "https://github.com/Mahbodbe/aut-assistant/releases/latest" }
+        val rawHtmlUrl = root.optString("html_url").trim()
+        val htmlUrl = if (isAllowedGitHubUrl(rawHtmlUrl)) rawHtmlUrl else REPO_RELEASES_FALLBACK
 
         val assets = root.optJSONArray("assets")
         var apkUrl = ""
         var apkSize = 0L
+        var winUrl = ""
+        var winSize = 0L
+        var linuxUrl = ""
+        var linuxSize = 0L
+        var macUrl = ""
+        var macSize = 0L
+
         if (assets != null) {
             for (i in 0 until assets.length()) {
                 val asset = assets.optJSONObject(i) ?: continue
-                val name = asset.optString("name")
-                val url = asset.optString("browser_download_url")
-                if (name.endsWith(".apk", ignoreCase = true) && url.isNotBlank()) {
-                    apkUrl = url
-                    apkSize = asset.optLong("size", 0L)
-                    break
+                val name = asset.optString("name").lowercase()
+                val url = asset.optString("browser_download_url").trim()
+                val size = asset.optLong("size", 0L)
+                if (!isAllowedGitHubUrl(url)) continue
+
+                when {
+                    name.endsWith(".apk") && apkUrl.isBlank() -> {
+                        apkUrl = url; apkSize = size
+                    }
+                    (name.endsWith(".msi") || name.endsWith(".exe") || name.contains("windows")) && winUrl.isBlank() -> {
+                        winUrl = url; winSize = size
+                    }
+                    (name.endsWith(".deb") || name.endsWith(".appimage") || name.contains("linux")) && linuxUrl.isBlank() -> {
+                        linuxUrl = url; linuxSize = size
+                    }
+                    (name.endsWith(".dmg") || name.contains("macos") || name.contains("mac")) && macUrl.isBlank() -> {
+                        macUrl = url; macSize = size
+                    }
                 }
             }
         }
@@ -88,8 +114,37 @@ object AppUpdateManager {
             releaseNotes = notes,
             apkDownloadUrl = apkUrl,
             apkSizeBytes = apkSize,
-            htmlUrl = htmlUrl
+            htmlUrl = htmlUrl,
+            windowsDownloadUrl = winUrl,
+            windowsSizeBytes = winSize,
+            linuxDownloadUrl = linuxUrl,
+            linuxSizeBytes = linuxSize,
+            macDownloadUrl = macUrl,
+            macSizeBytes = macSize
         )
+    }
+
+    fun downloadUrlForPlatform(release: AppReleaseInfo, target: PlatformTarget): String =
+        when (target) {
+            PlatformTarget.ANDROID -> release.apkDownloadUrl
+            PlatformTarget.WINDOWS -> release.windowsDownloadUrl
+            PlatformTarget.LINUX -> release.linuxDownloadUrl
+            PlatformTarget.MACOS -> release.macDownloadUrl
+        }.ifBlank { release.htmlUrl }
+
+    fun downloadSizeForPlatform(release: AppReleaseInfo, target: PlatformTarget): Long =
+        when (target) {
+            PlatformTarget.ANDROID -> release.apkSizeBytes
+            PlatformTarget.WINDOWS -> release.windowsSizeBytes
+            PlatformTarget.LINUX -> release.linuxSizeBytes
+            PlatformTarget.MACOS -> release.macSizeBytes
+        }
+
+    fun isAllowedGitHubUrl(url: String): Boolean {
+        if (url.isBlank()) return false
+        return url.startsWith("https://github.com/Mahbodbe/aut-assistant/") ||
+            url.startsWith("https://objects.githubusercontent.com/") ||
+            url.startsWith("https://release-assets.githubusercontent.com/")
     }
 
     fun isNewerVersion(remoteVersion: String, currentVersion: String): Boolean {
@@ -114,12 +169,5 @@ object AppUpdateManager {
             .substringBefore('+')
         return clean.split('.')
             .mapNotNull { seg -> seg.filter { it.isDigit() }.toIntOrNull() }
-    }
-
-    fun openUrlInBrowser(context: Context, url: String) {
-        val intent = Intent(Intent.ACTION_VIEW, url.toUri()).apply {
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        }
-        context.startActivity(intent)
     }
 }

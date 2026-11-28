@@ -1,14 +1,13 @@
 package ir.aut.foodnotifier.data.remote
 
-import ir.aut.foodnotifier.data.local.AppDatabase
-import ir.aut.foodnotifier.data.local.CafeteriaEntity
-import ir.aut.foodnotifier.data.local.FoodItemEntity
-import ir.aut.foodnotifier.data.local.SecurePrefs
+import ir.aut.foodnotifier.data.local.FoodStorage
+import ir.aut.foodnotifier.data.local.PreferencesStore
 import ir.aut.foodnotifier.data.model.AutoReserveCandidate
 import ir.aut.foodnotifier.data.model.AutoReserveExecutionReport
 import ir.aut.foodnotifier.data.model.AutoReserveMode
 import ir.aut.foodnotifier.data.model.AutoReservePlanResult
 import ir.aut.foodnotifier.data.model.Cafeteria
+import ir.aut.foodnotifier.data.model.CafeteriaSummary
 import ir.aut.foodnotifier.data.model.FacilityType
 import ir.aut.foodnotifier.data.model.FoodItem
 import ir.aut.foodnotifier.data.model.Gender
@@ -17,7 +16,6 @@ import ir.aut.foodnotifier.data.model.ReserveMutationResult
 import ir.aut.foodnotifier.data.model.WednesdayCheckOutcome
 import ir.aut.foodnotifier.util.JalaliCalendar
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.map
 import java.time.LocalDate
 
 data class LoginSyncOutcome(
@@ -26,17 +24,13 @@ data class LoginSyncOutcome(
 )
 
 class FoodRepository(
-    private val database: AppDatabase,
-    private val prefs: SecurePrefs,
+    private val storage: FoodStorage,
+    private val prefs: PreferencesStore,
     private val client: AutFoodClient
 ) {
-    private val dao = database.foodDao()
+    fun observeAllFoods(): Flow<List<FoodItem>> = storage.observeAllFoods()
 
-    fun observeAllFoods(): Flow<List<FoodItem>> =
-        dao.observeAllFoods().map { list -> list.map { it.toDomain() } }
-
-    fun observeCafeterias(): Flow<List<CafeteriaEntity>> =
-        dao.observeCafeterias()
+    fun observeCafeterias(): Flow<List<CafeteriaSummary>> = storage.observeCafeterias()
 
     suspend fun loginAndSync(
         username: String,
@@ -137,7 +131,7 @@ class FoodRepository(
 
         val weekStartJalali = nextWeekResults.firstNotNullOfOrNull { it.weekStartJalali }
 
-        val existingEntities = dao.getCafeterias().associateBy { it.compositeKey }
+        val existingEntities = storage.getCafeterias().associateBy { it.compositeKey }
         val activeKeys = activeCafeterias.map { it.compositeKey }.toSet()
         val updatedCafeterias = existingEntities.values
             .filter { it.compositeKey in activeKeys }
@@ -164,7 +158,7 @@ class FoodRepository(
             .filter { it.compositeKey !in existingEntities }
             .map { caf ->
                 val matched = nextWeekResults.find { it.cafeteria.compositeKey == caf.compositeKey }
-                CafeteriaEntity(
+                CafeteriaSummary(
                     compositeKey = caf.compositeKey,
                     id = caf.id,
                     name = caf.name,
@@ -177,16 +171,16 @@ class FoodRepository(
             }
         val toUpsert = updatedCafeterias + missingCafeterias
         if (toUpsert.isNotEmpty()) {
-            dao.upsertCafeterias(toUpsert)
+            storage.upsertCafeterias(toUpsert)
         }
 
         for (res in nextWeekResults) {
             if (res.weekDates.isNotEmpty()) {
-                dao.replaceCafeteriaDatesFoods(
+                storage.replaceCafeteriaDatesFoods(
                     cafeteriaId = res.cafeteria.id,
                     personGroupId = res.cafeteria.personGroupId,
                     dates = res.weekDates,
-                    items = res.foods.map(FoodItemEntity::fromDomain)
+                    items = res.foods
                 )
             }
         }
@@ -269,11 +263,11 @@ class FoodRepository(
         }
         val week = res.updatedWeek
         if (week != null && week.weekDates.isNotEmpty()) {
-            dao.replaceCafeteriaDatesFoods(
+            storage.replaceCafeteriaDatesFoods(
                 cafeteriaId = item.cafeteriaId,
                 personGroupId = item.personGroupId,
                 dates = week.weekDates,
-                items = week.foods.map(FoodItemEntity::fromDomain)
+                items = week.foods
             )
         } else if (res.success) {
             runCatching { syncAllWeeks() }
@@ -284,8 +278,8 @@ class FoodRepository(
     suspend fun buildAutoReservePlan(
         ignoreModeOffForPreview: Boolean = false
     ): AutoReservePlanResult {
-        val allFoods = dao.getAllFoods().map { it.toDomain() }
-        val cafeterias = dao.getCafeterias().map {
+        val allFoods = storage.getAllFoods()
+        val cafeterias = storage.getCafeterias().map {
             Cafeteria(
                 id = it.id,
                 name = it.name,
@@ -334,11 +328,11 @@ class FoodRepository(
             }
             val week = res.updatedWeek
             if (week != null && week.weekDates.isNotEmpty()) {
-                dao.replaceCafeteriaDatesFoods(
+                storage.replaceCafeteriaDatesFoods(
                     cafeteriaId = candidate.item.cafeteriaId,
                     personGroupId = candidate.item.personGroupId,
                     dates = week.weekDates,
-                    items = week.foods.map(FoodItemEntity::fromDomain)
+                    items = week.foods
                 )
             }
             if (res.success) {
@@ -392,8 +386,7 @@ class FoodRepository(
         if (keys.isEmpty()) {
             return AutoReserveExecutionReport(remainingCreditText = prefs.userCredit)
         }
-        val items = dao.getFoodsByUniqueKeys(keys)
-            .map { it.toDomain() }
+        val items = storage.getFoodsByUniqueKeys(keys)
             .filter { !it.isReserved && it.isEnabled }
         val candidates = items.map { item ->
             AutoReserveCandidate(
@@ -423,13 +416,12 @@ class FoodRepository(
     }
 
     suspend fun getReservedFoodsForDate(jalaliDate: String): List<FoodItem> =
-        dao.getReservedFoodsForDate(jalaliDate).map { it.toDomain() }
+        storage.getReservedFoodsForDate(jalaliDate)
 
     suspend fun logout() {
         client.clearSession()
         prefs.clearAllUserData()
-        dao.clearAllFoods()
-        dao.clearCafeterias()
+        storage.clearAllFoods()
     }
 
     private suspend fun persistWeekResults(
@@ -440,9 +432,9 @@ class FoodRepository(
         cafeteriaErrors: Map<String, String>
     ) {
         val nextByKey = nextWeek.associateBy { it.cafeteria.compositeKey }
-        val cafeteriaEntities = allGenderCafeterias.map { c ->
+        val cafeteriaSummaries = allGenderCafeterias.map { c ->
             val nextRes = nextByKey[c.compositeKey]
-            CafeteriaEntity(
+            CafeteriaSummary(
                 compositeKey = c.compositeKey,
                 id = c.id,
                 name = c.name,
@@ -454,15 +446,12 @@ class FoodRepository(
                 updatedAtMillis = System.currentTimeMillis()
             )
         }
-        dao.clearCafeterias()
-        dao.upsertCafeterias(cafeteriaEntities)
+        storage.replaceCafeterias(cafeteriaSummaries)
 
         val combined = currentWeek + nextWeek + extraWeeks
         val allDates = combined.flatMap { it.weekDates }.distinct()
-        val allFoods = combined
-            .flatMap { it.foods }
-            .map(FoodItemEntity::fromDomain)
-        dao.replaceDatesFoods(allDates, allFoods)
+        val allFoods = combined.flatMap { it.foods }
+        storage.replaceDatesFoods(allDates, allFoods)
     }
 
     fun buildCafeteriaWarning(

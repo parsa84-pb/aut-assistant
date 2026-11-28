@@ -54,4 +54,50 @@ class AppUpdateManagerTest {
         val draftJson = """{"tag_name":"v9.9.9","draft":true,"assets":[]}"""
         assertNull(AppUpdateManager.parseLatestReleaseJson(draftJson))
     }
+
+    @Test
+    fun `parses desktop assets and rejects untrusted download domains`() {
+        val json = """
+            {
+              "tag_name": "v2.5.0",
+              "draft": false,
+              "prerelease": false,
+              "html_url": "https://github.com/Mahbodbe/aut-assistant/releases/tag/v2.5.0",
+              "body": "Desktop + Android",
+              "assets": [
+                {
+                  "name": "aut-assistant-v2.5.0.apk",
+                  "size": 25000000,
+                  "browser_download_url": "https://github.com/Mahbodbe/aut-assistant/releases/download/v2.5.0/aut-assistant-v2.5.0.apk"
+                },
+                {
+                  "name": "aut-assistant-v2.5.0-windows-x64.zip",
+                  "size": 45000000,
+                  "browser_download_url": "https://github.com/Mahbodbe/aut-assistant/releases/download/v2.5.0/aut-assistant-v2.5.0-windows-x64.zip"
+                },
+                {
+                  "name": "aut-assistant-v2.5.0-linux-x64.tar.gz",
+                  "size": 44000000,
+                  "browser_download_url": "https://github.com/Mahbodbe/aut-assistant/releases/download/v2.5.0/aut-assistant-v2.5.0-linux-x64.tar.gz"
+                },
+                {
+                  "name": "aut-assistant-v2.5.0-macos.dmg",
+                  "size": 46000000,
+                  "browser_download_url": "https://github.com/Mahbodbe/aut-assistant/releases/download/v2.5.0/aut-assistant-v2.5.0-macos.dmg"
+                },
+                {
+                  "name": "evil.exe",
+                  "size": 1000,
+                  "browser_download_url": "https://evil.example.com/payload.exe"
+                }
+              ]
+            }
+        """.trimIndent()
+
+        val rel = AppUpdateManager.parseLatestReleaseJson(json)!!
+        assertTrue(rel.windowsDownloadUrl.contains("windows-x64"))
+        assertTrue(rel.linuxDownloadUrl.contains("linux-x64"))
+        assertTrue(rel.macDownloadUrl.endsWith(".dmg"))
+        assertFalse(AppUpdateManager.isAllowedGitHubUrl("https://evil.example.com/payload.exe"))
+    }
 }

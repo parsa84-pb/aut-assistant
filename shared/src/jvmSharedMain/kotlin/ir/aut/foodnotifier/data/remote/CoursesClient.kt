@@ -1,10 +1,7 @@
 package ir.aut.foodnotifier.data.remote
 
-import com.tom_roush.pdfbox.pdmodel.PDDocument
-import com.tom_roush.pdfbox.text.PDFTextStripper
-import ir.aut.foodnotifier.data.local.CourseDeadlineDao
-import ir.aut.foodnotifier.data.local.CourseDeadlineEntity
-import ir.aut.foodnotifier.data.local.ParsedResourceCacheEntity
+import ir.aut.foodnotifier.data.local.CoursesStorage
+import ir.aut.foodnotifier.data.local.PdfTextExtractor
 import ir.aut.foodnotifier.data.model.CourseDeadline
 import ir.aut.foodnotifier.data.model.CourseInfo
 import ir.aut.foodnotifier.data.model.DeadlineSource
@@ -22,7 +19,6 @@ import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONArray
 import org.json.JSONObject
-import java.io.ByteArrayInputStream
 import java.io.IOException
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
@@ -75,7 +71,9 @@ private class CoursesMemoryCookieJar : CookieJar {
  * Authenticates via CAS SSO, reads Moodle calendar events (upcoming + monthly),
  * and scans enrolled course pages, announcements, folders, and PDF files for deadlines.
  */
-class CoursesClient {
+class CoursesClient(
+    private val pdfExtractor: PdfTextExtractor
+) {
 
     private val cookieJar = CoursesMemoryCookieJar()
     private val mutex = Mutex()
@@ -96,7 +94,7 @@ class CoursesClient {
     suspend fun fetchDeadlinesReadOnly(
         username: String,
         password: String,
-        dao: CourseDeadlineDao,
+        storage: CoursesStorage,
         forceRescanPdfs: Boolean = false
     ): CoursesSyncResult = withContext(Dispatchers.IO) {
         mutex.withLock {
@@ -150,7 +148,7 @@ class CoursesClient {
                 runCatching {
                     scanCourseReadOnly(
                         course = course,
-                        dao = dao,
+                        storage = storage,
                         forceRescanPdfs = forceRescanPdfs,
                         outDeadlines = allDeadlines
                     )
@@ -262,7 +260,7 @@ class CoursesClient {
 
     private suspend fun scanCourseReadOnly(
         course: CourseInfo,
-        dao: CourseDeadlineDao,
+        storage: CoursesStorage,
         forceRescanPdfs: Boolean,
         outDeadlines: MutableMap<String, CourseDeadline>
     ) {
@@ -319,11 +317,10 @@ class CoursesClient {
         }
 
         for ((cacheKey, title, url) in pdfTargets) {
-            val cached = if (!forceRescanPdfs) dao.getParsedResource(cacheKey) else null
-            if (cached != null) {
-                val previous = dao.getDeadlinesByPrefix("${cacheKey}_")
-                for (entity in previous) {
-                    val d = entity.toDomain()
+            val cached = if (!forceRescanPdfs) storage.hasParsedResource(cacheKey) else false
+            if (cached) {
+                val previous = storage.getDeadlinesByPrefix("${cacheKey}_")
+                for (d in previous) {
                     outDeadlines.putIfAbsent(d.uniqueKey, d)
                 }
                 continue
@@ -332,7 +329,7 @@ class CoursesClient {
             runCatching {
                 val pdfBytes = downloadPdfIfAllowed(url)
                 if (pdfBytes != null) {
-                    val text = extractPdfText(pdfBytes)
+                    val text = pdfExtractor.extractText(pdfBytes)
                     val extracted = CourseDeadlineExtractor.extractDeadlines(
                         rawText = "$title\n$text",
                         courseId = course.id,
@@ -346,13 +343,10 @@ class CoursesClient {
                         outDeadlines.putIfAbsent(d.uniqueKey, d)
                     }
                 }
-                dao.upsertParsedResource(
-                    ParsedResourceCacheEntity(
-                        resourceKey = cacheKey,
-                        courseId = course.id,
-                        title = title,
-                        scannedAtMillis = System.currentTimeMillis()
-                    )
+                storage.markResourceParsed(
+                    resourceKey = cacheKey,
+                    courseId = course.id,
+                    title = title
                 )
             }
         }
@@ -397,19 +391,6 @@ class CoursesClient {
             val bytes = resp.body?.bytes() ?: return null
             if (bytes.size > MAX_PDF_BYTES) return null
             bytes
-        }
-    }
-
-    private fun extractPdfText(pdfBytes: ByteArray): String {
-        return ByteArrayInputStream(pdfBytes).use { input ->
-            PDDocument.load(input).use { doc ->
-                val stripper = PDFTextStripper().apply {
-                    sortByPosition = true
-                    startPage = 1
-                    endPage = minOf(doc.numberOfPages, 6)
-                }
-                stripper.getText(doc)
-            }
         }
     }
 

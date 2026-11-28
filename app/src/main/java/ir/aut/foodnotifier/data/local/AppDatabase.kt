@@ -12,12 +12,14 @@ import androidx.room.Room
 import androidx.room.RoomDatabase
 import androidx.room.Transaction
 import ir.aut.foodnotifier.data.model.Cafeteria
+import ir.aut.foodnotifier.data.model.CafeteriaSummary
 import ir.aut.foodnotifier.data.model.CourseDeadline
 import ir.aut.foodnotifier.data.model.DeadlineSource
 import ir.aut.foodnotifier.data.model.FacilityType
 import ir.aut.foodnotifier.data.model.FoodItem
 import ir.aut.foodnotifier.data.model.ManualEvent
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
 
 @Entity(tableName = "cafeterias")
 data class CafeteriaEntity(
@@ -37,6 +39,32 @@ data class CafeteriaEntity(
         personGroupId = personGroupId,
         facilityType = runCatching { FacilityType.valueOf(facilityType) }.getOrDefault(FacilityType.FOOD)
     )
+
+    fun toSummary(): CafeteriaSummary = CafeteriaSummary(
+        compositeKey = compositeKey,
+        id = id,
+        name = name,
+        personGroupId = personGroupId,
+        facilityType = facilityType,
+        hasNextWeekMenu = hasNextWeekMenu,
+        nextWeekStartJalali = nextWeekStartJalali,
+        lastError = lastError,
+        updatedAtMillis = updatedAtMillis
+    )
+
+    companion object {
+        fun fromSummary(s: CafeteriaSummary): CafeteriaEntity = CafeteriaEntity(
+            compositeKey = s.compositeKey,
+            id = s.id,
+            name = s.name,
+            personGroupId = s.personGroupId,
+            facilityType = s.facilityType,
+            hasNextWeekMenu = s.hasNextWeekMenu,
+            nextWeekStartJalali = s.nextWeekStartJalali,
+            lastError = s.lastError,
+            updatedAtMillis = s.updatedAtMillis
+        )
+    }
 }
 
 @Entity(tableName = "food_items")
@@ -127,6 +155,12 @@ interface FoodDao {
 
     @Query("DELETE FROM cafeterias")
     suspend fun clearCafeterias()
+
+    @Transaction
+    suspend fun replaceAllCafeterias(items: List<CafeteriaEntity>) {
+        clearCafeterias()
+        if (items.isNotEmpty()) upsertCafeterias(items)
+    }
 
     @Query("SELECT * FROM food_items ORDER BY jalaliDate ASC, cafeteriaName ASC, mealName ASC, name ASC")
     fun observeAllFoods(): Flow<List<FoodItemEntity>>
@@ -384,5 +418,118 @@ abstract class AppDatabase : RoomDatabase() {
                     .also { INSTANCE = it }
             }
         }
+    }
+}
+
+class AndroidFoodStorage(private val dao: FoodDao) : FoodStorage {
+    override fun observeCafeterias(): Flow<List<CafeteriaSummary>> =
+        dao.observeCafeterias().map { list -> list.map { it.toSummary() } }
+
+    override suspend fun getCafeterias(): List<CafeteriaSummary> =
+        dao.getCafeterias().map { it.toSummary() }
+
+    override suspend fun upsertCafeterias(items: List<CafeteriaSummary>) {
+        dao.upsertCafeterias(items.map(CafeteriaEntity::fromSummary))
+    }
+
+    override suspend fun replaceCafeterias(items: List<CafeteriaSummary>) {
+        dao.replaceAllCafeterias(items.map(CafeteriaEntity::fromSummary))
+    }
+
+    override fun observeAllFoods(): Flow<List<FoodItem>> =
+        dao.observeAllFoods().map { list -> list.map { it.toDomain() } }
+
+    override suspend fun getAllFoods(): List<FoodItem> =
+        dao.getAllFoods().map { it.toDomain() }
+
+    override suspend fun getFoodsByUniqueKeys(keys: List<String>): List<FoodItem> =
+        dao.getFoodsByUniqueKeys(keys).map { it.toDomain() }
+
+    override suspend fun getReservedFoodsForDate(jalaliDate: String): List<FoodItem> =
+        dao.getReservedFoodsForDate(jalaliDate).map { it.toDomain() }
+
+    override suspend fun replaceDatesFoods(dates: List<String>, items: List<FoodItem>) {
+        dao.replaceDatesFoods(dates, items.map(FoodItemEntity::fromDomain))
+    }
+
+    override suspend fun replaceCafeteriaDatesFoods(
+        cafeteriaId: Int,
+        personGroupId: Int,
+        dates: List<String>,
+        items: List<FoodItem>
+    ) {
+        dao.replaceCafeteriaDatesFoods(
+            cafeteriaId = cafeteriaId,
+            personGroupId = personGroupId,
+            dates = dates,
+            items = items.map(FoodItemEntity::fromDomain)
+        )
+    }
+
+    override suspend fun clearAllFoods() {
+        dao.clearAllFoods()
+        dao.clearCafeterias()
+    }
+}
+
+class AndroidCoursesStorage(
+    private val deadlineDao: CourseDeadlineDao,
+    private val manualDao: ManualEventDao
+) : CoursesStorage {
+    override fun observeAllDeadlines(): Flow<List<CourseDeadline>> =
+        deadlineDao.observeAllDeadlines().map { list -> list.map { it.toDomain() } }
+
+    override suspend fun getDeadlinesForDate(jalaliDate: String): List<CourseDeadline> =
+        deadlineDao.getDeadlinesForDate(jalaliDate).map { it.toDomain() }
+
+    override suspend fun getDeadlinesByPrefix(prefix: String): List<CourseDeadline> =
+        deadlineDao.getDeadlinesByPrefix(prefix).map { it.toDomain() }
+
+    override suspend fun replaceAllDeadlines(items: List<CourseDeadline>) {
+        deadlineDao.replaceAllDeadlines(items.map(CourseDeadlineEntity::fromDomain))
+    }
+
+    override suspend fun hasParsedResource(resourceKey: String): Boolean =
+        deadlineDao.getParsedResource(resourceKey) != null
+
+    override suspend fun markResourceParsed(resourceKey: String, courseId: Int, title: String) {
+        deadlineDao.upsertParsedResource(
+            ParsedResourceCacheEntity(
+                resourceKey = resourceKey,
+                courseId = courseId,
+                title = title,
+                scannedAtMillis = System.currentTimeMillis()
+            )
+        )
+    }
+
+    override fun observeAllManualEvents(): Flow<List<ManualEvent>> =
+        manualDao.observeAllManualEvents().map { list -> list.map { it.toDomain() } }
+
+    override suspend fun getManualEventsForDate(jalaliDate: String): List<ManualEvent> =
+        manualDao.getManualEventsForDate(jalaliDate).map { it.toDomain() }
+
+    override suspend fun insertManualEvent(
+        title: String,
+        jalaliDate: String,
+        timeText: String,
+        description: String
+    ): Long = manualDao.insertEvent(
+        ManualEventEntity(
+            title = title,
+            jalaliDate = jalaliDate,
+            timeText = timeText,
+            description = description
+        )
+    )
+
+    override suspend fun deleteManualEvent(id: Long) {
+        manualDao.deleteEvent(id)
+    }
+
+    override suspend fun clearAllCoursesData() {
+        deadlineDao.clearAllDeadlines()
+        deadlineDao.clearParsedResources()
+        manualDao.clearAll()
     }
 }

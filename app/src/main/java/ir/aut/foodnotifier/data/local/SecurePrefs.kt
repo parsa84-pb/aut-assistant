@@ -17,7 +17,7 @@ import ir.aut.foodnotifier.data.model.SportAutoReserveRule
 import org.json.JSONArray
 import org.json.JSONObject
 
-class SecurePrefs(context: Context) {
+class SecurePrefs(context: Context) : PreferencesStore {
 
     private val appContext = context.applicationContext
 
@@ -34,15 +34,15 @@ class SecurePrefs(context: Context) {
         )
     }
 
-    var username: String
+    override var username: String
         get() = prefs.getString(KEY_USERNAME, "") ?: ""
         set(value) = prefs.edit().putString(KEY_USERNAME, value.trim()).apply()
 
-    var password: String
+    override var password: String
         get() = prefs.getString(KEY_PASSWORD, "") ?: ""
         set(value) = prefs.edit().putString(KEY_PASSWORD, value).apply()
 
-    var gender: Gender?
+    override var gender: Gender?
         get() {
             val raw = prefs.getString(KEY_GENDER, null) ?: return null
             return runCatching { Gender.valueOf(raw) }.getOrNull()
@@ -52,19 +52,15 @@ class SecurePrefs(context: Context) {
             else prefs.edit().putString(KEY_GENDER, value.name).apply()
         }
 
-    var userFullName: String
+    override var userFullName: String
         get() = prefs.getString(KEY_FULL_NAME, "") ?: ""
         set(value) = prefs.edit().putString(KEY_FULL_NAME, value).apply()
 
-    var userCredit: String
+    override var userCredit: String
         get() = prefs.getString(KEY_CREDIT, "") ?: ""
         set(value) = prefs.edit().putString(KEY_CREDIT, value).apply()
 
-    /**
-     * Optional subset of cafeteria keys (`"personGroupId_cafeteriaId"` or legacy numeric `"cafeteriaId"`)
-     * disabled by the user in Settings.
-     */
-    var excludedFacilityKeys: Set<String>
+    override var excludedFacilityKeys: Set<String>
         get() = prefs.getStringSet(KEY_EXCLUDED_CAFETERIAS, emptySet())?.toSet() ?: emptySet()
         set(value) {
             prefs.edit()
@@ -72,32 +68,32 @@ class SecurePrefs(context: Context) {
                 .apply()
         }
 
-    fun isFacilityExcluded(personGroupId: Int, cafeteriaId: Int): Boolean {
+    override fun isFacilityExcluded(personGroupId: Int, cafeteriaId: Int): Boolean {
         val keys = excludedFacilityKeys
         return "${personGroupId}_$cafeteriaId" in keys || cafeteriaId.toString() in keys
     }
 
-    var dailyNotificationEnabled: Boolean
+    override var dailyNotificationEnabled: Boolean
         get() = prefs.getBoolean(KEY_DAILY_NOTIF_ENABLED, true)
         set(value) = prefs.edit().putBoolean(KEY_DAILY_NOTIF_ENABLED, value).apply()
 
-    var dailyNotifyWhenEmpty: Boolean
+    override var dailyNotifyWhenEmpty: Boolean
         get() = prefs.getBoolean(KEY_DAILY_NOTIFY_EMPTY, false)
         set(value) = prefs.edit().putBoolean(KEY_DAILY_NOTIFY_EMPTY, value).apply()
 
-    var dailyNotificationHour: Int
+    override var dailyNotificationHour: Int
         get() = prefs.getInt(KEY_DAILY_HOUR, 8)
         set(value) = prefs.edit().putInt(KEY_DAILY_HOUR, value.coerceIn(0, 23)).apply()
 
-    var dailyNotificationMinute: Int
+    override var dailyNotificationMinute: Int
         get() = prefs.getInt(KEY_DAILY_MINUTE, 0)
         set(value) = prefs.edit().putInt(KEY_DAILY_MINUTE, value.coerceIn(0, 59)).apply()
 
-    var wednesdayWatcherEnabled: Boolean
+    override var wednesdayWatcherEnabled: Boolean
         get() = prefs.getBoolean(KEY_WED_ENABLED, true)
         set(value) = prefs.edit().putBoolean(KEY_WED_ENABLED, value).apply()
 
-    var themeMode: AppThemeMode
+    override var themeMode: AppThemeMode
         get() {
             val raw = prefs.getString(KEY_THEME_MODE, AppThemeMode.SYSTEM.name)
             return runCatching { AppThemeMode.valueOf(raw ?: AppThemeMode.SYSTEM.name) }
@@ -105,7 +101,7 @@ class SecurePrefs(context: Context) {
         }
         set(value) = prefs.edit().putString(KEY_THEME_MODE, value.name).apply()
 
-    var themePalette: AppThemePalette
+    override var themePalette: AppThemePalette
         get() {
             val raw = prefs.getString(KEY_THEME_PALETTE, AppThemePalette.EMERALD.name)
             return runCatching { AppThemePalette.valueOf(raw ?: AppThemePalette.EMERALD.name) }
@@ -113,37 +109,34 @@ class SecurePrefs(context: Context) {
         }
         set(value) = prefs.edit().putString(KEY_THEME_PALETTE, value.name).apply()
 
-    var coursesSyncEnabled: Boolean
+    override var coursesSyncEnabled: Boolean
         get() = prefs.getBoolean(KEY_COURSES_ENABLED, true)
         set(value) = prefs.edit().putBoolean(KEY_COURSES_ENABLED, value).apply()
 
-    var lastCoursesSyncEpochMillis: Long
+    override var lastCoursesSyncEpochMillis: Long
         get() = prefs.getLong(KEY_LAST_COURSES_SYNC, 0L)
         set(value) = prefs.edit().putLong(KEY_LAST_COURSES_SYNC, value).apply()
 
-    var lastCoursesStatusText: String
+    override var lastCoursesStatusText: String
         get() = prefs.getString(KEY_LAST_COURSES_STATUS, "") ?: ""
         set(value) = prefs.edit().putString(KEY_LAST_COURSES_STATUS, value).apply()
 
-    var lastSyncEpochMillis: Long
+    override var lastSyncEpochMillis: Long
         get() = prefs.getLong(KEY_LAST_SYNC, 0L)
         set(value) = prefs.edit().putLong(KEY_LAST_SYNC, value).apply()
 
-    var lastWednesdayCheckEpochMillis: Long
+    override var lastWednesdayCheckEpochMillis: Long
         get() = prefs.getLong(KEY_LAST_WED_CHECK, 0L)
         set(value) = prefs.edit().putLong(KEY_LAST_WED_CHECK, value).apply()
 
-    var lastWednesdayStatusText: String
+    override var lastWednesdayStatusText: String
         get() = prefs.getString(KEY_LAST_WED_STATUS, "") ?: ""
         set(value) = prefs.edit().putString(KEY_LAST_WED_STATUS, value).apply()
 
-    fun hasCredentials(): Boolean =
+    override fun hasCredentials(): Boolean =
         username.isNotBlank() && password.isNotBlank() && gender != null
 
-    /**
-     * Tracks which (weekStartJalali, cafeteriaId) pairs have already triggered a notification.
-     */
-    fun getNotifiedCafeteriasForWeek(weekStartJalali: String): Set<Int> {
+    override fun getNotifiedCafeteriasForWeek(weekStartJalali: String): Set<Int> {
         val raw = prefs.getStringSet(KEY_WED_NOTIFIED_SET, emptySet()) ?: emptySet()
         val prefix = "$weekStartJalali|"
         return raw.filter { it.startsWith(prefix) }
@@ -151,10 +144,9 @@ class SecurePrefs(context: Context) {
             .toSet()
     }
 
-    fun markCafeteriaNotifiedForWeek(weekStartJalali: String, cafeteriaId: Int) {
+    override fun markCafeteriaNotifiedForWeek(weekStartJalali: String, cafeteriaId: Int) {
         val existing = prefs.getStringSet(KEY_WED_NOTIFIED_SET, emptySet())?.toMutableSet()
             ?: mutableSetOf()
-        // Keep only recent entries so set stays bounded
         if (existing.size > 200) {
             existing.removeAll { !it.startsWith("$weekStartJalali|") }
         }
@@ -162,14 +154,14 @@ class SecurePrefs(context: Context) {
         prefs.edit().putStringSet(KEY_WED_NOTIFIED_SET, existing).apply()
     }
 
-    fun isWeekCompleted(weekStartJalali: String): Boolean =
+    override fun isWeekCompleted(weekStartJalali: String): Boolean =
         prefs.getString(KEY_COMPLETED_WEEK, "") == weekStartJalali
 
-    fun markWeekCompleted(weekStartJalali: String) {
+    override fun markWeekCompleted(weekStartJalali: String) {
         prefs.edit().putString(KEY_COMPLETED_WEEK, weekStartJalali).apply()
     }
 
-    fun getNotifiedDeadlinesForDay(dayJalali: String): Set<String> {
+    override fun getNotifiedDeadlinesForDay(dayJalali: String): Set<String> {
         val raw = prefs.getStringSet(KEY_DEADLINE_NOTIFIED_SET, emptySet()) ?: emptySet()
         val prefix = "$dayJalali|"
         return raw.filter { it.startsWith(prefix) }
@@ -177,7 +169,7 @@ class SecurePrefs(context: Context) {
             .toSet()
     }
 
-    fun markDeadlinesNotifiedForDay(dayJalali: String, deadlineKeys: Collection<String>) {
+    override fun markDeadlinesNotifiedForDay(dayJalali: String, deadlineKeys: Collection<String>) {
         if (deadlineKeys.isEmpty()) return
         val existing = prefs.getStringSet(KEY_DEADLINE_NOTIFIED_SET, emptySet())
             ?.filter { it.startsWith("$dayJalali|") }
@@ -188,25 +180,25 @@ class SecurePrefs(context: Context) {
         prefs.edit().putStringSet(KEY_DEADLINE_NOTIFIED_SET, existing).apply()
     }
 
-    var wednesdayCheckIntervalMinutes: Int
+    override var wednesdayCheckIntervalMinutes: Int
         get() = prefs.getInt(KEY_WED_INTERVAL_MINUTES, 30).coerceIn(10, 60)
         set(value) = prefs.edit().putInt(KEY_WED_INTERVAL_MINUTES, value.coerceIn(10, 60)).apply()
 
-    var lastSeenChangelogVersionCode: Int
+    override var lastSeenChangelogVersionCode: Int
         get() = prefs.getInt(KEY_LAST_SEEN_CHANGELOG_CODE, 0)
         set(value) = prefs.edit().putInt(KEY_LAST_SEEN_CHANGELOG_CODE, value).apply()
 
-    var lastAutoReserveReportText: String
+    override var lastAutoReserveReportText: String
         get() = prefs.getString(KEY_LAST_AUTO_RESERVE_REPORT, "") ?: ""
         set(value) = prefs.edit().putString(KEY_LAST_AUTO_RESERVE_REPORT, value).apply()
 
-    var manualCancelledSlots: Set<String>
+    override var manualCancelledSlots: Set<String>
         get() = prefs.getStringSet(KEY_MANUAL_CANCELLED_SLOTS, emptySet())?.toSet() ?: emptySet()
         set(value) {
             prefs.edit().putStringSet(KEY_MANUAL_CANCELLED_SLOTS, value).apply()
         }
 
-    fun recordManualCancellation(slotKey: String) {
+    override fun recordManualCancellation(slotKey: String) {
         val current = manualCancelledSlots.toMutableList()
         current.remove(slotKey)
         current.add(slotKey)
@@ -214,18 +206,13 @@ class SecurePrefs(context: Context) {
         manualCancelledSlots = trimmed.toSet()
     }
 
-    fun clearManualCancellation(slotKey: String) {
+    override fun clearManualCancellation(slotKey: String) {
         val current = manualCancelledSlots
         if (slotKey !in current) return
         manualCancelledSlots = current - slotKey
     }
 
-    fun clearManualCancellationsForDate(jalaliDate: String) {
-        val prefix = "$jalaliDate|"
-        manualCancelledSlots = manualCancelledSlots.filterNot { it.startsWith(prefix) }.toSet()
-    }
-
-    var foodAutoReserveConfig: FoodAutoReserveConfig
+    override var foodAutoReserveConfig: FoodAutoReserveConfig
         get() {
             val raw = prefs.getString(KEY_FOOD_AUTO_CONFIG, null) ?: return FoodAutoReserveConfig()
             return runCatching {
@@ -278,7 +265,7 @@ class SecurePrefs(context: Context) {
             prefs.edit().putString(KEY_FOOD_AUTO_CONFIG, obj.toString()).apply()
         }
 
-    var sportAutoReserveConfig: SportAutoReserveConfig
+    override var sportAutoReserveConfig: SportAutoReserveConfig
         get() {
             val raw = prefs.getString(KEY_SPORT_AUTO_CONFIG, null) ?: return SportAutoReserveConfig()
             return runCatching {
@@ -343,7 +330,7 @@ class SecurePrefs(context: Context) {
             prefs.edit().putString(KEY_SPORT_AUTO_CONFIG, obj.toString()).apply()
         }
 
-    var pendingOneTapUniqueKeys: List<String>
+    override var pendingOneTapUniqueKeys: List<String>
         get() {
             val raw = prefs.getString(KEY_PENDING_ONE_TAP_KEYS, null) ?: return emptyList()
             return runCatching { JSONArray(raw).toStringList() }.getOrDefault(emptyList())
@@ -365,7 +352,7 @@ class SecurePrefs(context: Context) {
         }
     }
 
-    fun clearAllUserData() {
+    override fun clearAllUserData() {
         prefs.edit().clear().apply()
     }
 

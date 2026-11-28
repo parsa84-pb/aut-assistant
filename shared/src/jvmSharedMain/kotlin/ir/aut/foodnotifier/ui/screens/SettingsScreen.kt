@@ -42,6 +42,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import ir.aut.foodnotifier.data.local.PlatformTarget
 import ir.aut.foodnotifier.data.model.AppThemeMode
 import ir.aut.foodnotifier.data.model.AppThemePalette
 import ir.aut.foodnotifier.data.model.Gender
@@ -380,13 +381,17 @@ fun SettingsScreen(
             Card(shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth()) {
                 Column(modifier = Modifier.padding(14.dp)) {
                     Text(
-                        text = "نسخه برنامه و بروزرسانی (${JalaliCalendar.toPersianDigits(updateState.currentVersion)})",
+                        text = "نسخه برنامه و بروزرسانی (${state.platformTarget.labelFa} • ${JalaliCalendar.toPersianDigits(updateState.currentVersion)})",
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.Bold
                     )
                     Spacer(modifier = Modifier.height(6.dp))
                     Text(
-                        text = "نسخه‌های جدید از GitHub Releases بررسی شده و با یک لمس از مرورگر قابل دانلود و نصب روی نسخه فعلی هستند.",
+                        text = if (state.platformTarget == PlatformTarget.ANDROID) {
+                            "نسخه‌های جدید از GitHub Releases بررسی شده و با یک لمس از مرورگر قابل دانلود و نصب روی نسخه فعلی هستند."
+                        } else {
+                            "نسخه‌های جدید برای ${state.platformTarget.labelFa} از GitHub Releases بررسی شده و از طریق مرورگر قابل دانلود هستند."
+                        },
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )

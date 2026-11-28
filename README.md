@@ -5,11 +5,11 @@
 [![Android CI & Release](https://github.com/Mahbodbe/aut-assistant/actions/workflows/android-release.yml/badge.svg)](https://github.com/Mahbodbe/aut-assistant/actions/workflows/android-release.yml)
 [![Latest Release](https://img.shields.io/github/v/release/Mahbodbe/aut-assistant?label=Release)](https://github.com/Mahbodbe/aut-assistant/releases/latest)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
-![Min SDK](https://img.shields.io/badge/Android-8.0%2B%20(API%2026)-brightgreen)
+![Platforms](https://img.shields.io/badge/Platforms-Android%208.0%2B%20%7C%20Windows%20%7C%20Linux%20%7C%20macOS-brightgreen)
 
-اپلیکیشن اندرویدی متن‌باز و غیررسمی برای دانشجویان **دانشگاه صنعتی امیرکبیر** که تقویم غذای سلف‌ها (عادی، خوابگاهی و غذای مکمل)، استخر و باشگاه بدنسازی (`food.aut.ac.ir`)، ددلاین‌های کورسز (`courses.aut.ac.ir`) و رویدادهای شخصی را در یک تقویم شمسی یکپارچه جمع می‌کند و علاوه بر یادآوری‌های هوشمند، **سیستم رزرو خودکار و یک‌لمس سلف و سانس‌های ورزشی** را به‌صورت کاملاً محلی روی گوشی ارائه می‌دهد.
+اپلیکیشن متن‌باز و غیررسمی برای دانشجویان **دانشگاه صنعتی امیرکبیر** با معماری یکپارچه **Kotlin Multiplatform + Compose Multiplatform** برای **اندروید، ویندوز، لینوکس و مک**؛ که تقویم غذای سلف‌ها (عادی، خوابگاهی و غذای مکمل)، استخر و باشگاه بدنسازی (`food.aut.ac.ir`)، ددلاین‌های کورسز (`courses.aut.ac.ir`) و رویدادهای شخصی را در یک تقویم شمسی یکپارچه جمع می‌کند و علاوه بر یادآوری‌های هوشمند، **سیستم رزرو خودکار و یک‌لمس سلف و سانس‌های ورزشی** را به‌صورت کاملاً محلی روی دستگاه خودتان ارائه می‌دهد.
 
-[نسخه فارسی](#persian) • [نحوه کارکرد و معماری سیستم](#how-it-works-fa) • [گزارش فنی کامل (RTL / B Nazanin HTML)](docs/technical-report.html) • [English Version](#english) • [دانلود آخرین نسخه (Releases)](https://github.com/Mahbodbe/aut-assistant/releases)
+[نسخه فارسی](#persian) • [نسخه دسکتاپ (ویندوز/لینوکس/مک)](#desktop-fa) • [نحوه کارکرد و معماری سیستم](#how-it-works-fa) • [گزارش فنی (HTML)](docs/technical-report.html) • [English Version](#english) • [دانلود آخرین نسخه (Releases)](https://github.com/Mahbodbe/aut-assistant/releases)
 
 ---
 
@@ -17,69 +17,63 @@
 ## 🇮🇷 معرفی و امکانات (فارسی)
 
 ### ۱. سامانه غذا، خوابگاه، غذای مکمل و بخش‌های ورزشی (`food.aut.ac.ir`)
-- **ورود امن با CAS (`accounts.aut.ac.ir`):** ذخیره نام کاربری و رمز عبور به‌صورت رمزنگاری‌شده فقط روی گوشی خودتان (`EncryptedSharedPreferences`) همراه با مدیریت خودکار ریدایرکت‌های ورود (`Index2`).
+- **ورود امن با CAS (`accounts.aut.ac.ir`):** ذخیره نام کاربری و رمز عبور به‌صورت رمزنگاری‌شده فقط روی دستگاه خودتان (`EncryptedSharedPreferences` در اندروید و `AES-GCM` روی دسکتاپ) همراه با مدیریت خودکار ریدایرکت‌های ورود (`Index2`).
 - **تشخیص پویا و اختصاصی سلف‌های خوابگاهی و غیرخوابگاهی:** خواندن خودکار گروه‌های کاربری (`PersonGroup`) هر حساب تا سلف‌های ویژه خوابگاهی (مانند «فروشگاه صبحانه - دیلی مارکت»، «سلف شام خوابگاه برادران/خواهران» و «سلف خوابگاه موقوفه ناصرالاسلامی») فقط در اکانت‌های خوابگاهی نمایش داده شوند و به حساب‌های غیرخوابگاهی نشان داده نشوند.
-- **منوی «غذای مکمل» برای هر دو گروه:** دریافت خودکار سلف‌های غذای مکمل و رستوران باغ دانش برای دانشجویان خوابگاهی و غیرخوابگاهی با کلید ترکیبی دیتابیس (`personGroupId_cafeteriaId`) جهت جلوگیری از تداخل با منوی روزانه.
+- **منوی «غذای مکمل» برای هر دو گروه:** دریافت خودکار سلف‌های غذای مکمل و رستوران باغ دانش برای دانشجویان خوابگاهی و غیرخوابگاهی با کلید ترکیبی (`personGroupId_cafeteriaId`) جهت جلوگیری از تداخل با منوی روزانه.
 - **استخر و باشگاه بدنسازی با دو جفت رنگ مجزا:** دریافت خودکار سانس‌های استخر (فیروزه‌ای تیره/روشن) و باشگاه بدنسازی (بنفش پررنگ/یاسی) در تقویم شمسی همراه با فیلتر اختصاصی **«استخر و باشگاه»**.
 - **رزرو و لغو رزرو مستقیم (با تأیید کاربر):** امکان رزرو و لغو رزرو غذاها و سانس‌های ورزشی باز از داخل تقویم با دیالوگ تأیید و به‌روزرسانی خودکار اعتبار و ظرفیت.
-- **پوشش چند هفته در تقویم شمسی:** نمایش هفته قبل (`-1`)، هفته جاری (`0`)، هفته بعد (`+1`) و دو هفته آینده (`+2`) با وضعیت رزرو، قیمت یارانه‌ای/آزاد و دسته‌بندی سلف.
+- **پوشش چند هفته در تقویم شمسی:** نمایش هفته قبل (`-1`)، هفته جاری (`0`)، هفته بعد (`+1`) و دو هفته آینده (`+2`).
 
 ### ۲. پایش چهارشنبه و سیستم ۳بخشی «رزرو خودکار / یک‌لمس» (تب `خودکار`)
 - **بخش مستقل «لیست غذا (ناهار و شام)»:**
   - دارای ۳ حالت قابل انتخاب: **خاموش**، **یک‌لمس هوشمند** (آماده‌سازی سبد هفته بعد + دکمه **«رزرو خودکار الان»** مستقیم داخل نوتیفیکیشن) و **تمام‌خودکار با قفل ایمنی**.
   - تنظیم وعده‌ها، روزهای مجاز هفته، ترتیب اولویت سلف‌ها (با قابلیت افزودن انتخابی سلف‌های مکمل)، اولویت کلمات کلیدی نام غذاها، لیست خط قرمز (غذاهای ممنوعه)، استراتژی انتخاب (`اول غذای محبوب، بعد سلف` / `اول سلف، بعد غذا`)، سیاست جایگزین و قفل‌های ایمنی **سقف قیمت هر وعده** و **حداقل اعتبار باقی‌مانده**.
 - **بخش مستقل «لیست باشگاه / استخر»:**
-  - حالت اجرای جداگانه (`خاموش` / `یک‌لمس` / `تمام‌خودکار`) تا بتوانید مثلاً برای باشگاه که ظرفیتش سریع پر می‌شود حالت تمام‌خودکار بگذارید و غذا را روی یک‌لمس نگه دارید.
+  - حالت اجرای جداگانه (`خاموش` / `یک‌لمس` / `تمام‌خودکار`) تا بتوانید مثلاً برای باشگاه حالت تمام‌خودکار بگذارید و غذا را روی یک‌لمس نگه دارید.
   - تعریف قوانین تکرارشونده هفتگی (مثلاً سه‌شنبه‌ها) با انتخاب **سانس‌های دقیق به ترتیب اولویت** (از روی سانس‌های شناخته‌شدهٔ برنامه یا متن دلخواه) جهت جلوگیری از تداخل با کلاس یا کار.
 - **بخش «صبحانه (خوابگاهی)»:** نمایش اختصاصی تنها برای اکانت‌های خوابگاهی به‌عنوان جایگاه آماده برای قوانین دیلی مارکت و صبحانه در نسخه آینده.
-- **پیش‌نمایش بدون ریسک (`Dry Run`) و احترام به لغو دستی:**
-  - شبیه‌سازی قوانین روی منوی موجود قبل از فعال‌سازی تمام‌خودکار برای دیدن انتخاب‌های دقیق اپ؛
-  - قفل شدن خودکار هر وعده یا سانسی که کاربر دستی لغو (`Cancel`) کند تا در بررسی‌های بعدی دوباره خودکار رزرو نشود (قابل بازنشانی در تب قوانین).
+- **پیش‌نمایش بدون ریسک (`Dry Run`) و احترام به لغو دستی:** شبیه‌سازی قوانین روی منوی موجود قبل از فعال‌سازی تمام‌خودکار + قفل خودکار وعده یا سانسی که کاربر دستی لغو کرده باشد.
 - **پایش قابل تنظیم چهارشنبه و یادآور روزانه:** بررسی خودکار چهارشنبه‌ها از ساعت **۱۰:۰۰ صبح** با بازه انتخابی **۱۰، ۱۵ یا ۳۰ دقیقه** + ارسال یادآور روزانه رزروهای امروز در ساعت دلخواه.
 
 ### ۳. سامانه درس‌افزار / کورسز (`courses.aut.ac.ir`) — کاملاً Read-Only
 - **همگام‌سازی ددلاین‌های تقویم کورسز:** دریافت رویدادهای `upcoming` و `month` به همراه وضعیت تحویل تمرین‌ها (`تحویل داده شده` / `ارسال نشده`).
-- **استخراج هوشمند ددلاین از فایل‌های PDF و پوشه‌ها:** خواندن فایل‌های فارسی (از جمله PDFهای خروجی XeLaTeX با `pdfbox-android`) و انگلیسی در صفحه دروس با استخراج تک‌خط تمیز ددلاین.
-- **بهینه‌سازی سرعت و حذف فایل‌های درسی:** فایل‌های اسکن‌شده در دیتابیس Room کش می‌شوند تا در دفعات بعدی دوباره دانلود نشوند؛ همچنین فایل‌های اسلاید و جزوه (`Lec`، `Lecture`، `Slide`، `Sol`، `جزوه`، `حل تمرین` و...) پیش از دانلود نادیده گرفته می‌شوند.
+- **استخراج هوشمند ددلاین از فایل‌های PDF و پوشه‌ها:** خواندن فایل‌های فارسی (از جمله PDFهای خروجی XeLaTeX با `pdfbox-android` در اندروید و Apache `PDFBox` در دسکتاپ) و انگلیسی با کش محلی جهت جلوگیری از دانلود تکراری.
 - **نوتیفیکیشن ددلاین از روز قبل:** ارسال یادآور برای ددلاین‌های تحویل‌نشده و رویدادهای دستی هم در **روز قبل (فردا)** و هم در **همان روز**.
 
 ### ۴. راهنمای جامع، اطلاع‌رسانی آپدیت و شخصی‌سازی ظاهر
-- **نمایش خودکار تغییرات پس از آپدیت + «راهنمای کامل برنامه»:** در اولین اجرا پس از هر بروزرسانی، خلاصه امکانات جدید به‌صورت متنی نمایش داده می‌شود؛ همچنین در **تنظیمات ← راهنمای کامل** توضیح کامل تمام بخش‌ها و تنظیمات برنامه همیشه در دسترس است.
-- **بروزرسانی امن و ارتقای مستقیم (سازگار با Play Protect):** بررسی خودکار آخرین ریلیز گیت‌هاب (`GitHub Releases API`) و دانلود از طریق مرورگر گوشی با امضای ثابت جهت نصب مستقیم روی نسخه قبلی بدون نیاز به حذف برنامه و بدون پاک شدن داده‌ها.
-- **رویداد دستی و تم‌های رنگی:** امکان ثبت/حذف رویداد شخصی روی تقویم شمسی همراه با حالت **روشن، تیره و هماهنگ با سیستم** و ۵ پالت رنگی (سبز امیرکبیر، آبی کلاسیک، بنفش مدرن، نارنجی گرم و زرشکی).
+- **نمایش خودکار تغییرات پس از آپدیت + «راهنمای کامل برنامه»:** در اولین اجرا پس از بروزرسانی خلاصه امکانات جدید نمایش داده می‌شود و در **تنظیمات ← راهنمای کامل** توضیح کامل تمام بخش‌ها همیشه در دسترس است.
+- **بروزرسانی چندپلتفرمی و ایمن:** بررسی خودکار آخرین ریلیز گیت‌هاب با بررسی دامنهٔ معتبر GitHub و دانلود فایل متناسب با سیستم‌عامل کاربر (APK اندروید، ویندوز، لینوکس یا مک).
+- **رویداد دستی و ۵ پالت رنگی:** امکان ثبت/حذف رویداد شخصی روی تقویم شمسی با حالت روشن/تیره/سیستم.
+
+---
+
+<a id="desktop-fa"></a>
+## 💻 نسخه دسکتاپ (Windows · Linux · macOS)
+
+- **رابط کاربری یکسان و فونت فارسی:** با استفاده از **Compose Multiplatform**، دقیقاً همان امکانات و طراحی اندروید روی دسکتاپ به همراه فونت فارسی **وزیرمتن (`Vazirmatn`)** اجرا می‌شود.
+- **پس‌زمینه پایدار در System Tray:** با بستن پنجره اصلی، برنامه در نوار ابزار سیستم (`System Tray`) فعال می‌ماند تا نوتیفیکیشن روزانه و پایش چهارشنبه/رزرو خودکار بدون محدودیت باتری گوشی سر وقت اجرا شوند.
+- **فایل‌های انتشار آماده در [GitHub Releases](https://github.com/Mahbodbe/aut-assistant/releases):**
+  - **ویندوز:** فایل فشرده پورتابل (`-windows-x64.zip` شامل فایل اجرایی بدون نیاز به نصب Java)
+  - **لینوکس:** بسته `.deb` (اوبونتو/دبیان) و آرشیو `-linux-x64.tar.gz`
+  - **مک‌اواس:** فایل نصبی `-macos.dmg`
+- **محل ذخیره داده‌های دسکتاپ:** فایل‌های تنظیمات و اعتبارنامه به‌صورت رمزنگاری‌شده (**AES-GCM**) داخل پوشه `~/.aut-assistant/` روی سیستم خودتان ذخیره می‌شوند.
 
 ---
 
 <a id="how-it-works-fa"></a>
-## ⚙️ نحوه کارکرد سیستم: از ارسال درخواست HTTP تا نمایش در تقویم
+## ⚙️ معماری چندماژوله و نحوه کارکرد سیستم
 
-برای درک کامل معماری داخلی، فایل گزارش جامع با فونت **B Nazanin** و ساختار **UTF-8 RTL** نیز در [`docs/technical-report.html`](docs/technical-report.html) قرار گرفته است.
+پروژه به ۳ ماژول کلیدی تقسیم شده تا کوچک‌ترین منطقی دو بار نوشته نشود:
 
-### بلوک دیاگرام معماری ۵ لایه
+- **`:shared` (`Kotlin Multiplatform`)**: تمام منطق شبکه (`AutFoodClient`، `CoursesClient`)، پارس HTML/PDF (`AutFoodParser`، `CoursesParser`، `CourseDeadlineExtractor`)، تقویم و زمان‌بندی (`JalaliCalendar`، `ScheduleTiming`)، موتور برنامه‌ریز رزرو خودکار (`AutoReservePlanner`)، ریپازیتوری‌ها، کنترلر UI (`AutFoodController`) و کل صفحات Compose (`AutFoodAppRoot` و `ui/screens/*`).
+- **`:app` (`Android`)**: لایه‌های اختصاصی اندروید شامل `AppDatabase` (`Room v8`)، `SecurePrefs` (`EncryptedSharedPreferences`)، سرویس‌های پس‌زمینه (`WorkManager` + `AlarmManager` + `BootReceiver`)، `NotificationHelper` و `MainActivity`.
+- **`:desktopApp` (`Windows / Linux / macOS`)**: لایه‌های اختصاصی دسکتاپ شامل `DesktopPreferencesStore` (`AES-GCM`)، `DesktopLocalStore` (ذخیره اتمیک JSON)، `DesktopPdfTextExtractor` (`Apache PDFBox`)، `DesktopBackgroundScheduler` و پنجره + `System Tray`.
+
+### بلوک دیاگرام معماری و پایپ‌لاین
 
 ![بلوک دیاگرام معماری دستیار امیرکبیر](docs/images/architecture-block-diagram.png)
 
-### پایپ‌لاین گام‌به‌گام (از درخواست تا نمایش)
-
 ![مسیر کامل اجرا از ارسال درخواست HTTP تا نمایش در تقویم](docs/images/request-to-ui-pipeline.png)
-
-۱. **احراز هویت یکپارچه (`CAS SSO` روی `accounts.aut.ac.ir`):**
-   - هر دو کلاینت `AutFoodClient` و `CoursesClient` با `OkHttpClient`، `InMemoryCookieJar` و قفل هم‌زمانی `Mutex` کار می‌کنند.
-   - ابتدا یک `GET` به صفحه مقصد (`/Reserves` یا `/my/`) ارسال می‌شود؛ در صورت ریدایرکت به `accounts.aut.ac.ir/cas/login` (یا وجود `form#fm1 input[name=execution]`)، ابتدا نبود کپچا بررسی می‌شود، فیلدهای مخفی (`execution` و `_eventId=submit`) استخراج می‌گردند و سپس `POST` ورود انجام می‌شود (و ریدایرکت میانی `Index2` نیز مدیریت می‌گردد) تا کوکی‌های نشست روی دامنه دانشگاه ثبت شوند.
-۲. **واکشی پویا و چندهفته‌ای سامانه غذا و ورزش (`food.aut.ac.ir`):**
-   - همه `PersonGroup`های موجود در حساب کاربر به‌صورت پویا از `select#PersonGroup` خوانده می‌شوند (`27` روزانه عادی، `28` روزانه خوابگاهی، `46`/`47` غذای مکمل و `60`..`63` استخر و بدنسازی) و با کلید ترکیبی `personGroupId_cafeteriaId` بر اساس جنسیت و سلف‌های حذف‌شده فیلتر می‌شوند.
-   - سشن سرور با `POST /Reserves/GetReservePage` مقداردهی اولیه شده و مکان‌نمای سرور برای هفته جاری، قبل، بعد و `+2` جابه‌جا می‌شود؛ خطای هر سلف در `cafeteriaErrors` ایزوله می‌گردد.
-۳. **موتور برنامه‌ریز و اجرای رزرو خودکار (`AutoReservePlanner`):**
-   - برنامه‌ریز قطعیِ بدون وابستگی شبکه، اقلام آینده را با توجه به اولویت سلف، کلمات کلیدی، لیست خط قرمز، سانس‌های ورزشی، سقف قیمت، حداقل اعتبار (اختیاری) و لیست `manualCancelledSlots` ارزیابی کرده و سبد پیشنهادی را می‌سازد.
-   - در پس‌زمینه (`WednesdayMenuCheckWorker`) یا با دکمه نوتیفیکیشن (`AutoReserveOneTapWorker`)، تنها در صورتی که کاربر صریحاً حالت **یک‌لمس** یا **تمام‌خودکار** را فعال کرده باشد رزروها ثبت شده و گزارش دقیق آن ارسال می‌شود.
-۴. **واکشی فقط‌خواندنی کورسز و تحلیل PDF (`courses.aut.ac.ir`):**
-   - ابتدا `sesskey` استخراج شده و دروس فعال ترم جاری از `core_course_get_enrolled_courses_by_timeline_classification` گرفته می‌شوند؛ رویدادهای `upcoming` و `month` به‌همراه وضعیت تحویل از `mod/assign/view.php` پارس می‌شوند.
-   - در بخش منابع درس، `shouldScanResource` فایل‌های جزوه و غیرPDF را فیلتر کرده و `parsed_resources` در Room جلوی دانلود تکراری را می‌گیرد. متن PDF با `PDFTextStripper` خوانده شده و `CourseDeadlineExtractor` در سه نسخه متنی (عادی، کلمه‌معکوس برای XeLaTeX و حرف‌معکوس) تاریخ‌ها و تک‌خط تمیز ددلاین را استخراج می‌کند.
-۵. **ذخیره‌سازی محلی، زمان‌بندی پس‌زمینه و رابط واکنش‌گرا:**
-   - دیتابیس محلی `AppDatabase (v8)` داده‌ها را در ۵ جدول (`cafeterias` با کلید اصلی `compositeKey`، `food_items`، `course_deadlines`، `parsed_resources` و `manual_events`) بدون پاک کردن داده‌های شخصی در مهاجرت‌ها نگهداری می‌کند.
-   - `MainViewModel` خروجی جریان‌های Room و قوانین رزرو خودکار را با `combine()` به `StateFlow<MainUiState>` تبدیل کرده و تقویم شمسی، پیش‌نمایش Dry-Run، دیالوگ تغییرات نسخه (`ChangelogCatalog`) و صفحه راهنمای جامع (`GuideScreen`) را رندر می‌کند.
-
-### آناتومی رابط کاربری و کانال‌های اعلان
 
 ![آناتومی رابط کاربری تقویم، کدهای رنگی و کانال‌های نوتیفیکیشن](docs/images/calendar-anatomy-visual.png)
 
@@ -91,9 +85,9 @@
 
 ### 🔐 حریم خصوصی و سلب مسئولیت
 - این اپلیکیشن **غیررسمی** است و هیچ وابستگی سازمانی به دانشگاه صنعتی امیرکبیر ندارد.
-- دسترسی به **کورسز (`courses.aut.ac.ir`)** اکیداً **فقط‌خواندنی (Read-Only)** است (هیچ تمرینی ارسال یا تغییر داده نمی‌شود).
-- در بخش **غذا و ورزش (`food.aut.ac.ir`)**، قابلیت رزرو خودکار به‌صورت پیش‌فرض **خاموش (`OFF`)** است و تنها در صورت فعال‌سازی صریح حالت «یک‌لمس» یا «تمام‌خودکار» توسط خودتان و در چارچوب قوانین و قفل‌های ایمنی تعریف‌شده اجرا می‌شود.
-- هیچ سروری در میان نیست؛ اطلاعات حساب کاربری شما با `EncryptedSharedPreferences` روی دستگاه خودتان نگهداری می‌شود و مستقیماً فقط به سرورهای `aut.ac.ir` ارسال می‌شود.
+- دسترسی به **کورسز (`courses.aut.ac.ir`)** اکیداً **فقط‌خواندنی (Read-Only)** است.
+- در بخش **غذا و ورزش (`food.aut.ac.ir`)**، قابلیت رزرو خودکار به‌صورت پیش‌فرض **خاموش (`OFF`)** است و تنها با فعال‌سازی صریح حالت «یک‌لمس» یا «تمام‌خودکار» توسط خودتان و تحت قفل‌های ایمنی تعریف‌شده اجرا می‌شود.
+- هیچ سروری در میان نیست؛ اطلاعات حساب شما رمزنگاری‌شده فقط روی دستگاه خودتان ذخیره و مستقیماً به سرورهای `aut.ac.ir` ارسال می‌شود.
 
 </div>
 
@@ -102,88 +96,56 @@
 <a id="english"></a>
 ## 🇬🇧 AUT Assistant (`aut-assistant`)
 
-**AUT Assistant** (**دستیار امیرکبیر**) is an open-source, unofficial Android companion app for **Amirkabir University of Technology (Tehran Polytechnic)** students built with **Kotlin** and **Jetpack Compose (Material 3)**. It unifies `food.aut.ac.ir` cafeteria schedules (daily, dormitory, supplementary food, pool, and gym), read-only `courses.aut.ac.ir` (Moodle) assignment deadlines, personal Jalali calendar events, and a local opt-in auto-reserve planner into one app.
+**AUT Assistant** (**دستیار امیرکبیر**) is an open-source, unofficial companion app for **Amirkabir University of Technology (Tehran Polytechnic)** students built with **Kotlin Multiplatform** and **Compose Multiplatform (Material 3)** for **Android, Windows, Linux, and macOS**. It unifies `food.aut.ac.ir` cafeteria schedules (daily, dormitory, supplementary food, pool, and gym), read-only `courses.aut.ac.ir` (Moodle) assignment deadlines, personal Jalali calendar events, and a local opt-in auto-reserve planner into one codebase (`:shared`).
 
-- 📄 Detailed Persian Technical Report (RTL, UTF-8, `B Nazanin` HTML): [`docs/technical-report.html`](docs/technical-report.html)
+### ✨ Multiplatform Architecture
+- **`:shared` (`Kotlin Multiplatform`):** Houses shared domain models, `JalaliCalendar`, `ScheduleTiming`, `AutFoodClient`/`Parser`, `CoursesClient`/`Parser`/`CourseDeadlineExtractor`, `AutoReservePlanner`, `FoodRepository`, `CoursesRepository`, `AppUpdateManager`, `AutFoodController`, and 100% shared Compose UI screens (`AutFoodAppRoot`, Calendar, Auto-Reserve, Settings, Guide, Changelog).
+- **`:app` (`Android 8.0+`):** Preserves `Room v8`, `EncryptedSharedPreferences`, `PdfBox-Android`, `WorkManager` + `AlarmManager`, and consistent APK signing for seamless upgrades.
+- **`:desktopApp` (`Windows / Linux / macOS`):** Native JVM Desktop app featuring **System Tray**, OS notifications, bundled `Vazirmatn` Persian font, `Apache PDFBox`, atomic local cache storage, AES-GCM encrypted credentials (`~/.aut-assistant/`), and a background timer immune to mobile Doze restrictions.
 
-### ✨ Features
-- **AUT Food, Dormitories, Supplementary Food & Sports (`food.aut.ac.ir`):**
-  - CAS SSO login (`accounts.aut.ac.ir`) with on-device encrypted credential storage (`EncryptedSharedPreferences`) and resilient `Index2` post-login redirect handling.
-  - Dynamic per-account `PersonGroup` discovery: automatically separates dormitory accounts (`PersonGroup=28` — including Daily Market breakfast, dorm dinner halls, and Naserol-Eslami dorm) from non-dormitory accounts (`PersonGroup=27`) so dorm venues never appear to non-dorm students.
-  - **Supplementary Food (`غذای مکمل` / `غذای مکمل خوابگاهی`):** Loads supplementary restaurant menus for both dorm and non-dorm accounts using composite keys (`personGroupId_cafeteriaId`) to prevent database collisions.
-  - Two dedicated color pairs on the Jalali calendar for **Pool** (deep/light cyan) and **Gym** (deep purple/lavender) alongside Food dots, plus a dedicated Sports filter chip.
-  - **In-App Reserve & Cancel:** Interactive Reserve/Cancel actions with an explicit confirmation dialog for open meals and sports sessions via `/Reserves/Index`.
-  - Jalali calendar covering previous (`-1`), current (`0`), next (`+1`), and `+2` weeks with menus, subsidized/free pricing, and reservation indicators.
-- **3-List Independent Auto-Reserve System (`خودکار` Tab):**
-  - **Food (Lunch & Dinner):** Choose **Off**, **One-Tap Smart Notification** (prepares next week's basket with a one-tap `"رزرو خودکار الان"` notification action button), or **Full-Auto with Safety Caps**; configure allowed meals/weekdays, ordered cafeteria priority (with opt-in supplementary cafeterias), keyword preferences, blocked keywords, `FOOD_FIRST` vs `CAFETERIA_FIRST` strategy, fallback policy, per-meal price caps, and optional minimum credit floor.
-  - **Gym / Pool:** Independent execution mode (`Off` / `One-Tap` / `Full-Auto`) with recurring weekly rules (e.g. Tuesdays) and ordered exact-session matching so bookings never conflict with classes or work.
-  - **Dormitory Breakfast Placeholder:** Shown only to dormitory accounts, ready for upcoming Daily Market rules.
-  - **Dry-Run Preview & Manual-Cancel Respect:** Inspect what rules would pick on the current schedule before turning automation on, and automatically skip re-reserving any slot the user manually cancelled.
-  - **Configurable Wednesday Polling & Daily Reminder:** Runs Wednesdays starting at `10:00 AM` at user-selectable `10`, `15`, or `30`-minute intervals alongside configurable daily reminders.
-- **AUT Courses / Moodle Integration (`courses.aut.ac.ir`) — Strictly Read-Only:**
-  - Syncs `upcoming` & `month` Moodle calendar deadlines along with assignment submission status.
-  - Parses deadlines embedded in PDFs, folders, and announcements (including RTL Persian / XeLaTeX PDFs via `pdfbox-android`), automatically skipping lecture slides/handouts and caching scanned files in Room to avoid redundant downloads.
-  - **Day-Before Deadline Alerts:** Sends reminders starting one day before (`tomorrow` + `today`) for unsubmitted course deadlines and manual events.
-- **In-App Guide, What's New Dialog, Self-Updater & Theming:**
-  - Automatically presents a localized **What's New** dialog once after upgrading and offers a full expandable **In-App Guide** in Settings.
-  - Checks `releases/latest` on GitHub and opens direct browser download for permanently signed APKs (compatible with Play Protect, upgrading cleanly in-place).
-  - Light / Dark / System themes plus 5 color palettes (`Emerald`, `Blue`, `Purple`, `Amber`, `Crimson`).
+### ✨ Key Features
+- **AUT Food, Dormitories, Supplementary Food & Sports (`food.aut.ac.ir`):** CAS SSO login, dynamic `PersonGroup` discovery (`27` non-dorm vs `28` dorm daily halls & Daily Market, `46`/`47` supplementary food, `60`..`63` pool & gym), multi-week Jalali calendar view, and interactive reserve/cancel actions.
+- **3-List Independent Auto-Reserve System (`خودکار` Tab):** Independent **Off / One-Tap Smart Notification / Full-Auto with Safety Caps** modes for **Food** (lunch/dinner, cafeteria & keyword priority, blacklist, fallback policy, price/credit caps) and **Gym / Pool** (recurring weekday rules with exact prioritized session matching), plus a dormitory-only **Breakfast** placeholder, **Dry-Run** preview, and manual-cancellation locks.
+- **AUT Courses / Moodle Integration (`courses.aut.ac.ir`) — Strictly Read-Only:** Syncs `upcoming` + `month` deadlines, assignment submission status, and RTL/XeLaTeX PDF deadlines with day-before alerts.
+- **In-App Guide, Auto What's New & Cross-OS Updates:** Shows release highlights once after updating, provides a full expandable Persian Guide in Settings, and checks `releases/latest` (enforcing trusted GitHub URLs and picking the matching `.apk`, Windows `.zip`, Linux `.deb`/`.tar.gz`, or macOS `.dmg`).
 
-### ⚙️ How It Works (From HTTP Request to UI Rendering)
+### ⚙️ How It Works
 
 ```mermaid
 flowchart LR
-    UI["Jetpack Compose UI\n(Calendar · Auto · Settings · Guide)"] <-->|StateFlow combine 5 Flows| VM["MainViewModel"]
-    VM <--> Repo["FoodRepository & CoursesRepository"]
-    Repo <-->|Mutex + CookieJar| Food["AutFoodClient & AutFoodParser\n(food.aut.ac.ir)"]
-    Repo <-->|Mutex + CookieJar| Crs["CoursesClient & CoursesParser\n& CourseDeadlineExtractor"]
-    Repo <--> Planner["AutoReservePlanner\n(Dry-Run · Food · Pool/Gym)"]
-    Food & Crs -->|CAS Handshake| CAS["accounts.aut.ac.ir/cas/login"]
-    Repo <--> DB["Room DB v8 + SecurePrefs"]
-    Alarm["AlarmManager + BootReceiver"] --> Workers["Daily, Wednesday & One-Tap Workers"]
-    Workers --> Repo
-    Workers --> Notif["NotificationHelper (4 Channels)"]
+    Android["Android :app\n(Room v8 · EncryptedPrefs · WorkManager)"] --> Shared["KMP :shared\n(Compose UI · Controllers · Repositories · Parsers · Planner)"]
+    Desktop["Desktop :desktopApp\n(Win/Linux/macOS · Tray · AES-GCM · Apache PDFBox)"] --> Shared
+    Shared <-->|Mutex + CookieJar| Food["food.aut.ac.ir"]
+    Shared <-->|Mutex + CookieJar| Crs["courses.aut.ac.ir (Read-Only)"]
+    Food & Crs -->|CAS SSO| CAS["accounts.aut.ac.ir"]
 ```
-
-1. **CAS SSO Authentication (`accounts.aut.ac.ir`):**
-   - `AutFoodClient` and `CoursesClient` each wrap an `OkHttpClient` with an in-memory `CookieJar` guarded by a coroutine `Mutex` on `Dispatchers.IO`.
-   - Requests probe the protected portal (`/Reserves` or `/my/`), verify no CAPTCHA is required, post encrypted on-device credentials to CAS, handle intermediate `Index2` redirects, and maintain domain session cookies in memory.
-2. **Dynamic Food, Dormitory, Supplementary & Sports Pipeline (`food.aut.ac.ir`):**
-   - Dynamically discovers all available `PersonGroup` IDs from `select#PersonGroup` (`27` non-dorm daily, `28` dorm daily, `46`/`47` supplementary, `60`..`63` pool/gym), deduplicating venues with composite keys (`personGroupId_cafeteriaId`).
-   - Initializes server-side state via `POST /Reserves/GetReservePage`, traverses week cursors (`GetCurrentReservePage`, `GetPreReservePage`, `GetNextReservePage`), and parses `.PhoneView` DOM blocks into Room `food_items` while isolating errors per cafeteria.
-3. **Deterministic Auto-Reserve Planner & Workers (`AutoReservePlanner`):**
-   - Pure Kotlin planner evaluates eligible future slots against ordered cafeteria/session preferences, blocked keywords, per-item price caps, optional remaining credit guards, and `manualCancelledSlots`.
-   - Executed only when opted in, either via `WednesdayMenuCheckWorker` (Full-Auto / One-Tap notification trigger) or via notification action -> `AutoReserveOneTapWorker`.
-4. **AUT Courses Read-Only & XeLaTeX PDF Pipeline (`courses.aut.ac.ir`):**
-   - Extracts `sesskey` from `/my/`, fetches `inprogress` courses, parses `upcoming` + `month` deadlines and submission status, filters lecture handouts via `shouldScanResource`, scans up to 6 PDF pages across normal/word-reversed/char-reversed variants in `CourseDeadlineExtractor`, and caches processed keys in `parsed_resources`.
-5. **Local Persistence & Reactive UI:**
-   - `AppDatabase (v8)` stores `cafeterias` (`@PrimaryKey compositeKey`), `food_items`, `course_deadlines`, `parsed_resources`, and `manual_events`.
-   - `MainViewModel` merges Room `Flow`s with planner previews and release changelog checks (`ChangelogCatalog`) into `StateFlow<MainUiState>`.
 
 ### 🤖 Built With Vibe Coding
 Built and iterated through **Vibe Coding** with **Gemini 4 Hydrogen** in **Antigravity**.
 
-### 💬 Feedback, Ideas & Bug Reports
-Found a bug, edge case (such as a new PDF deadline format or dorm menu item), or have an idea for a feature? I'd love to hear from you—feel free to reach out via **Telegram DM** or open a **GitHub Issue** right here in this repository!
-
 ### 🔐 Privacy & Disclaimer
 - **Unofficial student project:** Not affiliated with or endorsed by Amirkabir University of Technology.
-- **Safe & Transparent Interactions:** AUT Courses (`courses.aut.ac.ir`) access is strictly **Read-Only** (never submits or alters coursework). On `food.aut.ac.ir`, auto-reserve is **disabled (`OFF`) by default** and background bookings only occur if you explicitly enable **One-Tap** or **Full-Auto** under your configured safety caps.
-- **Zero third-party servers:** Credentials remain encrypted locally via `EncryptedSharedPreferences` (`AES256_SIV` / `AES256_GCM`) and are sent directly only to official `aut.ac.ir` endpoints.
+- **Strictly local & transparent:** `courses.aut.ac.ir` access is strictly **Read-Only**. Auto-reserve on `food.aut.ac.ir` is **disabled (`OFF`) by default** and runs solely on your own device under your explicit rules and safety caps.
 
 ### 🛠️ Tech Stack & Build from Source
-- **Tech Stack:** Kotlin, Jetpack Compose, Material 3, Room (`KSP`), WorkManager, OkHttp, Jsoup, PdfBox-Android, AndroidX Security Crypto.
+- **Tech Stack:** Kotlin Multiplatform (`2.0.21`), Compose Multiplatform (`1.7.3`), Material 3, Room (`KSP`), WorkManager, OkHttp, Jsoup, PdfBox-Android / Apache PDFBox, AndroidX Security Crypto.
 - **Requirements:** JDK 17, Android SDK (`compileSdk 35`, `targetSdk 35`, `minSdk 26`).
 
 ```bash
 # Run unit tests
-./gradlew testDebugUnitTest
+./gradlew :app:testDebugUnitTest
 
-# Build APK
-./gradlew assembleDebug
+# Build Android APK
+./gradlew :app:assembleRelease
+
+# Run Desktop app (Windows / Linux / macOS)
+./gradlew :desktopApp:run
+
+# Build distributable Desktop bundle for current OS
+./gradlew :desktopApp:createDistributable
 ```
 
-Built APKs are also automatically tested, signed, and published under [**GitHub Releases**](https://github.com/Mahbodbe/aut-assistant/releases) via GitHub Actions.
+Installers and packages for Android, Windows, Linux, and macOS are built automatically and published under [**GitHub Releases**](https://github.com/Mahbodbe/aut-assistant/releases).
 
 ### 📄 License
 Released under the [MIT License](LICENSE).

@@ -68,7 +68,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
-import ir.aut.foodnotifier.data.local.CafeteriaEntity
+import ir.aut.foodnotifier.data.model.CafeteriaSummary
 import ir.aut.foodnotifier.data.model.AutoFallbackPolicy
 import ir.aut.foodnotifier.data.model.AutoReserveCandidate
 import ir.aut.foodnotifier.data.model.AutoReserveMode
@@ -81,7 +81,7 @@ import ir.aut.foodnotifier.data.model.SportAutoReserveRule
 import ir.aut.foodnotifier.data.remote.AutoReservePlanner
 import ir.aut.foodnotifier.ui.MainUiState
 import ir.aut.foodnotifier.util.JalaliCalendar
-import ir.aut.foodnotifier.worker.Schedulers
+import ir.aut.foodnotifier.util.ScheduleTiming
 import java.time.Instant
 import java.time.ZoneId
 import java.time.ZonedDateTime
@@ -113,7 +113,7 @@ fun MenuWatchScreen(
     }
 
     val nextTriggerJalali = remember(state.lastWednesdayCheckEpochMillis, state.wednesdayCheckIntervalMinutes) {
-        val nextMs = Schedulers.computeNextWednesdayTriggerMillis(
+        val nextMs = ScheduleTiming.computeNextWednesdayTriggerMillis(
             now = ZonedDateTime.now(),
             isCurrentCycleCompleted = false,
             intervalMinutes = state.wednesdayCheckIntervalMinutes
@@ -1020,7 +1020,7 @@ private fun BreakfastPlaceholderSection() {
 @Composable
 private fun SportRuleEditorDialog(
     initialRule: SportAutoReserveRule?,
-    cafeterias: List<CafeteriaEntity>,
+    cafeterias: List<CafeteriaSummary>,
     allFoods: List<ir.aut.foodnotifier.data.model.FoodItem>,
     onDismiss: () -> Unit,
     onSave: (SportAutoReserveRule) -> Unit
@@ -1223,7 +1223,7 @@ private fun SportRuleEditorDialog(
 }
 
 @Composable
-private fun CafeteriaStatusCard(cafeteria: CafeteriaEntity) {
+private fun CafeteriaStatusCard(cafeteria: CafeteriaSummary) {
     Card(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(14.dp)

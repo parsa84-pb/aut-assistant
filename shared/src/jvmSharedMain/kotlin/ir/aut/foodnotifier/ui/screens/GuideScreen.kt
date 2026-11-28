@@ -1,6 +1,6 @@
 package ir.aut.foodnotifier.ui.screens
 
-import androidx.activity.compose.BackHandler
+import ir.aut.foodnotifier.ui.PlatformBackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -135,7 +135,7 @@ private val GUIDE_SECTIONS = listOf(
 fun GuideScreen(
     onBack: () -> Unit
 ) {
-    BackHandler(onBack = onBack)
+    PlatformBackHandler(onBack = onBack)
     Scaffold(
         topBar = {
             CenterAlignedTopAppBar(

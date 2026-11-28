@@ -58,6 +58,18 @@ data class Cafeteria(
     }
 }
 
+data class CafeteriaSummary(
+    val compositeKey: String,
+    val id: Int,
+    val name: String,
+    val personGroupId: Int,
+    val facilityType: String,
+    val hasNextWeekMenu: Boolean,
+    val nextWeekStartJalali: String,
+    val lastError: String? = null,
+    val updatedAtMillis: Long = System.currentTimeMillis()
+)
+
 data class FoodItem(
     val uniqueKey: String,
     val jalaliDate: String,      // e.g. "1405/09/07"

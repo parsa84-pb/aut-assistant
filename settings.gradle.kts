@@ -21,4 +21,6 @@ dependencyResolutionManagement {
 }
 
 rootProject.name = "AutFoodNotifier"
+include(":shared")
 include(":app")
+include(":desktopApp")
