@@ -29,7 +29,7 @@ object AutFoodParser {
     )
 
     private val PERSIAN_DATE_REGEX = Regex("""14\d{2}/\d{1,2}/\d{1,2}""")
-    private val CREDIT_REGEX = Regex("""اعتبار(?:\s*رزرو)?\s*:\s*([\d,٬]+\s*ریال)""")
+    private val CREDIT_REGEX = Regex("""اعتبار(?:\s*رزرو)?\s*:\s*(-?[\d,٬۰-۹]+\s*-?\s*ریال)""")
     private val SUBSIDIZED_TIP_REGEX = Regex("""قیمت\s*واحد\s*\(\s*یارانه\s*ای\s*\)\s*:.*?([\d,٬]+)\s*""")
     private val FREE_TIP_REGEX = Regex("""قیمت\s*واحد\s*\(\s*آزاد\s*\)\s*:.*?([\d,٬]+)\s*""")
 

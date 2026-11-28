@@ -69,13 +69,16 @@ fun main() = application {
 
     val appIcon = remember { createAutIconPainter() }
     val persianFontFamily = remember { loadDesktopPersianFont() }
+    val isWindows = remember {
+        System.getProperty("os.name").contains("Windows", ignoreCase = true)
+    }
     var isWindowVisible by remember { mutableStateOf(true) }
 
     if (isTraySupported) {
         Tray(
             icon = appIcon,
             state = trayState,
-            tooltip = "دستیار امیرکبیر (AUT Assistant)",
+            tooltip = if (isWindows) "AUT Assistant" else "دستیار امیرکبیر (AUT Assistant)",
             onAction = { isWindowVisible = true },
             menu = {
                 Item("نمایش پنجره دستیار امیرکبیر") {
@@ -106,7 +109,7 @@ fun main() = application {
             },
             title = "دستیار امیرکبیر | AUT Assistant",
             icon = appIcon,
-            state = rememberWindowState(size = DpSize(980.dp, 760.dp))
+            state = rememberWindowState(size = DpSize(1120.dp, 760.dp))
         ) {
             val darkTheme = when (state.themeMode) {
                 AppThemeMode.SYSTEM -> isSystemInDarkTheme()

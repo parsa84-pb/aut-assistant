@@ -1,23 +1,22 @@
-### تغییرات نسخه ۳.۰.۰ (`v3.0.0`)
+### تغییرات نسخه ۳.۱.۰ (`v3.1.0`)
 
-- **انتشار رسمی نسخه دسکتاپ (ویندوز، لینوکس و مک) با معماری یکپارچه `:shared`:**
-  - جداسازی تمام منطق برنامه (احراز هویت CAS، پارس غذا و کورسز، تقویم شمسی، موتور رزرو خودکار و رابط کاربری Jetpack/Compose) در ماژول مشترک **Kotlin Multiplatform (`:shared`)**.
-  - **اجرای بومی روی ویندوز، لینوکس و مک (`:desktopApp`):** همراه با پشتیبانی کامل از **System Tray**، نوتیفیکیشن بومی سیستم‌عامل، فونت فارسی **وزیرمتن (`Vazirmatn`)** و ذخیره‌سازی رمزنگاری‌شده **AES-GCM** برای اطلاعات ورود روی کامپیوتر.
-  - **پایش دقیق‌تر در دسکتاپ:** تا زمانی که برنامه یا آیکون Tray در نوار ابزار سیستم باز باشد، یادآور روزانه و پایش چهارشنبه/رزرو خودکار بدون محدودیت باتری گوشی در پس‌زمینه اجرا می‌شوند.
-- **بهبود امنیت آپدیتر و هماهنگی چندپلتفرمی:**
-  - بررسی دامنهٔ معتبر GitHub در لینک‌های دانلود آپدیت و تشخیص خودکار بسته متناسب با سیستم‌عامل کاربر (`.apk`، ویندوز، لینوکس و `.dmg` مک).
-  - حفظ کامل سازگاری با دیتابیس اندروید (`Room v8`) و امضای ثابت جهت ارتقای مستقیم کاربران نسخه `2.4.0`.
-
----
-
-### What's New in v3.0.0
-
-- **Official Multiplatform Desktop Release (Windows, Linux & macOS) via `:shared` KMP:**
-  - Extracted core networking, CAS authentication, HTML/PDF parsing, Jalali utilities, `AutoReservePlanner`, and shared Compose UI into Kotlin Multiplatform `:shared` (`android` + `desktop` targets).
-  - Added `:desktopApp` with System Tray integration, native desktop notifications, bundled `Vazirmatn` Persian fonts, and AES-GCM encrypted local credential storage.
-- **Multi-OS CI & Hardened Updater:**
-  - GitHub Actions now builds Android APK + Windows ZIP + Linux `.deb`/`.tar.gz` + macOS `.dmg` into each release, with domain verification in `AppUpdateManager`.
-  - Preserves Android `Room v8` compatibility and release keystore for seamless in-place upgrades from `v2.4.0`.
+- **طراحی واکنش‌گرا و استاندارد دسکتاپ:**
+  - اصلاح مقیاس دایره‌های تقویم شمسی در پنجره‌های عریض و جایگزینی چیدمان یک‌ستونه کشیده با نمای **دو ستونه (Two-Pane)** در صفحهٔ تقویم (تقویم ماهانه در کنار لیست وعده‌ها و ددلاین‌های روز انتخاب‌شده).
+  - جایگزینی نوار پایین در صفحه‌نمایش‌های عریض با **`NavigationRail`** و محدودکردن عرض کارت‌ها در صفحات ورود، قوانین خودکار، تنظیمات و راهنما.
+- **نصاب ویندوز (`.msi`)، آیکون اختصاصی و رفع تایتل نوتیفیکیشن:**
+  - افزودن نصاب بومی **Windows Installer (`.msi`)** همراه با میانبر منوی استارت و دسکتاپ (`app_icon.ico` / `app_icon.png`) در کنار نسخه پرتابل `.zip`.
+  - اصلاح عنوان نوتیفیکیشن Tray در ویندوز و رفع مشکل نمایش کاراکترهای ناخوانا (Mojibake) در هدر Toast.
+  - پشتیبانی از نمایش اعتبار منفی در پارس پروفایل سلف.
 
 ---
-*ساخته‌شده با Vibe Coding توسط **Gemini 4 Hydrogen** در **Antigravity** — خوشحال می‌شوم ایده‌ها و باگ‌ها را از طریق دایرکت تلگرام یا Issue به اشتراک بگذارید!*
+
+### What's New in v3.1.0
+
+- **Responsive Desktop UI & Two-Pane Calendar:**
+  - Fixed oversized day cells on wide desktop windows and added a balanced **two-pane** layout for the Calendar screen plus `NavigationRail` on screens `>= 820dp`, while keeping Login, Auto-Reserve, Settings, and Guide cards cleanly centered.
+- **Windows `.msi` Installer, Native Icons & Toast Header Fix:**
+  - Added Windows `.msi` installer with native icon and Start Menu/Desktop shortcuts alongside the portable `.zip`.
+  - Fixed Windows Tray toast header mojibake and added negative credit parsing support.
+
+---
+*ساخته‌شده با Vibe Coding توسط **Gemini 4 Hydrogen** در **Antigravity** — خوشحال می‌شوم ایده‌ها و باگ‌ها را از طریق دایرکت یا Issue به اشتراک بگذارید!*

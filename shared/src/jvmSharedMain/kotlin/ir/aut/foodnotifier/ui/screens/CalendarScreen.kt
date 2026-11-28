@@ -5,13 +5,14 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -19,10 +20,13 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Assignment
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
@@ -188,139 +192,208 @@ fun CalendarScreen(
     val combinedError = state.errorMessage?.takeIf { it.isNotBlank() }
         ?: persistedErrors.takeIf { it.isNotBlank() }
 
-    Box(modifier = Modifier.fillMaxSize()) {
-        LazyColumn(
-            modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 14.dp, bottom = 84.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-        item {
-            ProfileHeaderCard(
-                fullName = state.userFullName,
-                credit = state.userCredit,
-                genderLabel = state.gender.labelFa,
-                isLoading = state.isLoading,
-                onRefresh = onRefresh
-            )
-        }
-
-        if (state.isLoading) {
+    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+        val isWide = maxWidth >= 820.dp
+        val renderDetailsList: LazyListScope.() -> Unit = {
             item {
-                LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
-            }
-        }
-
-        if (!state.infoMessage.isNullOrBlank()) {
-            item {
-                BannerMessage(
-                    text = state.infoMessage,
-                    isError = false
+                SelectedDayHeader(
+                    selectedDate = state.selectedDate,
+                    reservedFoods = dayReservedFoods,
+                    filterMode = state.filterMode,
+                    onSetFilterMode = onSetFilterMode
                 )
             }
-        }
-        if (!combinedError.isNullOrBlank()) {
-            item {
-                BannerMessage(
-                    text = combinedError,
-                    isError = true
-                )
-            }
-        }
 
-        item {
-            JalaliMonthCalendarCard(
-                year = state.displayedYear,
-                month = state.displayedMonth,
-                today = state.todayJalali,
-                selectedDate = state.selectedDate,
-                foodReservedDates = foodReservedDates,
-                foodAvailableDates = foodAvailableDates,
-                poolReservedDates = poolReservedDates,
-                poolAvailableDates = poolAvailableDates,
-                gymReservedDates = gymReservedDates,
-                gymAvailableDates = gymAvailableDates,
-                deadlineDates = deadlineDates,
-                manualEventDates = manualEventDates,
-                onSelectDate = onSelectDate,
-                onChangeMonth = onChangeMonth,
-                onJumpToToday = onJumpToToday
-            )
-        }
-
-        item {
-            SelectedDayHeader(
-                selectedDate = state.selectedDate,
-                reservedFoods = dayReservedFoods,
-                filterMode = state.filterMode,
-                onSetFilterMode = onSetFilterMode
-            )
-        }
-
-        if (dayManualEvents.isNotEmpty()) {
-            item {
-                ManualEventsDayCard(
-                    events = dayManualEvents,
-                    onDeleteEvent = onDeleteManualEvent
-                )
-            }
-        }
-
-        if (dayDeadlines.isNotEmpty()) {
-            item {
-                CourseDeadlinesDayCard(deadlines = dayDeadlines)
-            }
-        }
-
-        if (groupedByCafeteria.isEmpty() && dayDeadlines.isEmpty() && dayManualEvents.isEmpty()) {
-            item {
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(16.dp),
-                    colors = CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
-                    )
-                ) {
-                    Text(
-                        text = if (state.filterMode == FoodFilterMode.DEADLINES_ONLY) {
-                            "برای این روز ددلاین یا رویداد شخصی ثبت نشده است."
-                        } else {
-                            "برای این روز برنامه غذایی، ددلاین یا رویدادی ثبت نشده است."
-                        },
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(24.dp)
+            if (dayManualEvents.isNotEmpty()) {
+                item {
+                    ManualEventsDayCard(
+                        events = dayManualEvents,
+                        onDeleteEvent = onDeleteManualEvent
                     )
                 }
             }
-        } else if (groupedByCafeteria.isNotEmpty()) {
-            items(
-                items = groupedByCafeteria.entries.toList(),
-                key = { it.key }
-            ) { (cafeteriaName, foods) ->
-                CafeteriaDayMenuCard(
-                    cafeteriaName = cafeteriaName,
-                    foods = foods,
-                    isLoading = state.isLoading,
-                    onRequestToggleReservation = { food, targetReserved ->
-                        pendingReserveAction = food to targetReserved
+
+            if (dayDeadlines.isNotEmpty()) {
+                item {
+                    CourseDeadlinesDayCard(deadlines = dayDeadlines)
+                }
+            }
+
+            if (groupedByCafeteria.isEmpty() && dayDeadlines.isEmpty() && dayManualEvents.isEmpty()) {
+                item {
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(16.dp),
+                        colors = CardDefaults.cardColors(
+                            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
+                        )
+                    ) {
+                        Text(
+                            text = if (state.filterMode == FoodFilterMode.DEADLINES_ONLY) {
+                                "برای این روز ددلاین یا رویداد شخصی ثبت نشده است."
+                            } else {
+                                "برای این روز برنامه غذایی، ددلاین یا رویدادی ثبت نشده است."
+                            },
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(24.dp)
+                        )
                     }
-                )
+                }
+            } else if (groupedByCafeteria.isNotEmpty()) {
+                items(
+                    items = groupedByCafeteria.entries.toList(),
+                    key = { it.key }
+                ) { (cafeteriaName, foods) ->
+                    CafeteriaDayMenuCard(
+                        cafeteriaName = cafeteriaName,
+                        foods = foods,
+                        isLoading = state.isLoading,
+                        onRequestToggleReservation = { food, targetReserved ->
+                            pendingReserveAction = food to targetReserved
+                        }
+                    )
+                }
+            }
+
+            if (upcomingDeadlines.isNotEmpty()) {
+                item {
+                    UpcomingDeadlinesSummaryCard(
+                        deadlines = upcomingDeadlines,
+                        onSelectDeadlineDate = { dateStr ->
+                            JalaliCalendar.parseSlash(dateStr)?.let(onSelectDate)
+                        }
+                    )
+                }
             }
         }
 
-        if (upcomingDeadlines.isNotEmpty()) {
-            item {
-                UpcomingDeadlinesSummaryCard(
-                    deadlines = upcomingDeadlines,
-                    onSelectDeadlineDate = { dateStr ->
-                        JalaliCalendar.parseSlash(dateStr)?.let(onSelectDate)
+        if (isWide) {
+            Row(modifier = Modifier.fillMaxSize()) {
+                Column(
+                    modifier = Modifier
+                        .width(410.dp)
+                        .fillMaxHeight()
+                        .verticalScroll(rememberScrollState())
+                        .padding(start = 16.dp, end = 10.dp, top = 14.dp, bottom = 24.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    ProfileHeaderCard(
+                        fullName = state.userFullName,
+                        credit = state.userCredit,
+                        genderLabel = state.gender.labelFa,
+                        isLoading = state.isLoading,
+                        onRefresh = onRefresh
+                    )
+                    if (state.isLoading) {
+                        LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
                     }
-                )
+                    if (!state.infoMessage.isNullOrBlank()) {
+                        BannerMessage(
+                            text = state.infoMessage,
+                            isError = false
+                        )
+                    }
+                    if (!combinedError.isNullOrBlank()) {
+                        BannerMessage(
+                            text = combinedError,
+                            isError = true
+                        )
+                    }
+                    JalaliMonthCalendarCard(
+                        year = state.displayedYear,
+                        month = state.displayedMonth,
+                        today = state.todayJalali,
+                        selectedDate = state.selectedDate,
+                        foodReservedDates = foodReservedDates,
+                        foodAvailableDates = foodAvailableDates,
+                        poolReservedDates = poolReservedDates,
+                        poolAvailableDates = poolAvailableDates,
+                        gymReservedDates = gymReservedDates,
+                        gymAvailableDates = gymAvailableDates,
+                        deadlineDates = deadlineDates,
+                        manualEventDates = manualEventDates,
+                        onSelectDate = onSelectDate,
+                        onChangeMonth = onChangeMonth,
+                        onJumpToToday = onJumpToToday
+                    )
+                }
+
+                LazyColumn(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight(),
+                    contentPadding = PaddingValues(start = 10.dp, end = 16.dp, top = 14.dp, bottom = 84.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    renderDetailsList()
+                }
             }
-        }
+        } else {
+            val hPad = ((maxWidth - 580.dp) / 2f).coerceAtLeast(14.dp)
+            LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(start = hPad, end = hPad, top = 14.dp, bottom = 84.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                item {
+                    ProfileHeaderCard(
+                        fullName = state.userFullName,
+                        credit = state.userCredit,
+                        genderLabel = state.gender.labelFa,
+                        isLoading = state.isLoading,
+                        onRefresh = onRefresh
+                    )
+                }
+
+                if (state.isLoading) {
+                    item {
+                        LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                    }
+                }
+
+                if (!state.infoMessage.isNullOrBlank()) {
+                    item {
+                        BannerMessage(
+                            text = state.infoMessage,
+                            isError = false
+                        )
+                    }
+                }
+                if (!combinedError.isNullOrBlank()) {
+                    item {
+                        BannerMessage(
+                            text = combinedError,
+                            isError = true
+                        )
+                    }
+                }
+
+                item {
+                    JalaliMonthCalendarCard(
+                        year = state.displayedYear,
+                        month = state.displayedMonth,
+                        today = state.todayJalali,
+                        selectedDate = state.selectedDate,
+                        foodReservedDates = foodReservedDates,
+                        foodAvailableDates = foodAvailableDates,
+                        poolReservedDates = poolReservedDates,
+                        poolAvailableDates = poolAvailableDates,
+                        gymReservedDates = gymReservedDates,
+                        gymAvailableDates = gymAvailableDates,
+                        deadlineDates = deadlineDates,
+                        manualEventDates = manualEventDates,
+                        onSelectDate = onSelectDate,
+                        onChangeMonth = onChangeMonth,
+                        onJumpToToday = onJumpToToday
+                    )
+                }
+
+                renderDetailsList()
+            }
         }
 
         ExtendedFloatingActionButton(
@@ -522,7 +595,7 @@ private fun JalaliMonthCalendarCard(
                         val cellIndex = rowIndex * 7 + colIndex
                         val dayNumber = cellIndex - leadingBlanks + 1
                         if (dayNumber !in 1..daysInMonth) {
-                            Spacer(modifier = Modifier.weight(1f).aspectRatio(1f))
+                            Spacer(modifier = Modifier.weight(1f).height(46.dp))
                         } else {
                             val cellDate = JalaliDate(year, month, dayNumber)
                             val key = cellDate.formatSlashAscii()
@@ -541,60 +614,65 @@ private fun JalaliMonthCalendarCard(
                             Box(
                                 modifier = Modifier
                                     .weight(1f)
-                                    .aspectRatio(1f)
-                                    .padding(2.dp)
-                                    .clip(CircleShape)
-                                    .background(
-                                        when {
-                                            isSelected -> MaterialTheme.colorScheme.primary
-                                            anyReserved -> FoodReservedColor.copy(alpha = 0.14f)
-                                            else -> Color.Transparent
-                                        }
-                                    )
-                                    .then(
-                                        if (isToday && !isSelected) {
-                                            Modifier.border(
-                                                1.5.dp,
-                                                MaterialTheme.colorScheme.primary,
-                                                CircleShape
-                                            )
-                                        } else {
-                                            Modifier
-                                        }
-                                    )
-                                    .clickable { onSelectDate(cellDate) },
+                                    .height(46.dp),
                                 contentAlignment = Alignment.Center
                             ) {
-                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                    Text(
-                                        text = JalaliCalendar.toPersianDigits(dayNumber.toString()),
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        fontWeight = if (isSelected || isToday) FontWeight.Bold else FontWeight.Normal,
-                                        color = if (isSelected) {
-                                            MaterialTheme.colorScheme.onPrimary
-                                        } else {
-                                            MaterialTheme.colorScheme.onSurface
-                                        }
-                                    )
-                                    val dayDotColors = buildList {
-                                        if (hasFoodReserved) add(if (isSelected) Color.White else FoodReservedColor)
-                                        if (hasFoodAvailable) add(if (isSelected) Color(0xFFFFD580) else FoodAvailableColor)
-                                        if (hasPoolReserved) add(if (isSelected) Color(0xFF80DEEA) else PoolReservedColor)
-                                        if (hasPoolAvailable) add(if (isSelected) Color(0xFFB2EBF2) else PoolAvailableColor)
-                                        if (hasGymReserved) add(if (isSelected) Color(0xFFE1BEE7) else GymReservedColor)
-                                        if (hasGymAvailable) add(if (isSelected) Color(0xFFF3E5F5) else GymAvailableColor)
-                                        if (hasDeadline) add(if (isSelected) Color(0xFF90CAF9) else CoursesDeadlineColor)
-                                        if (hasManual) add(if (isSelected) Color(0xFFF48FB1) else ManualEventColor)
-                                    }
-                                    if (dayDotColors.isNotEmpty()) {
-                                        Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                                            dayDotColors.take(6).forEach { dotColor ->
-                                                Box(
-                                                    modifier = Modifier
-                                                        .size(4.5.dp)
-                                                        .clip(CircleShape)
-                                                        .background(dotColor)
+                                Box(
+                                    modifier = Modifier
+                                        .size(42.dp)
+                                        .clip(CircleShape)
+                                        .background(
+                                            when {
+                                                isSelected -> MaterialTheme.colorScheme.primary
+                                                anyReserved -> FoodReservedColor.copy(alpha = 0.14f)
+                                                else -> Color.Transparent
+                                            }
+                                        )
+                                        .then(
+                                            if (isToday && !isSelected) {
+                                                Modifier.border(
+                                                    1.5.dp,
+                                                    MaterialTheme.colorScheme.primary,
+                                                    CircleShape
                                                 )
+                                            } else {
+                                                Modifier
+                                            }
+                                        )
+                                        .clickable { onSelectDate(cellDate) },
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                        Text(
+                                            text = JalaliCalendar.toPersianDigits(dayNumber.toString()),
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            fontWeight = if (isSelected || isToday) FontWeight.Bold else FontWeight.Normal,
+                                            color = if (isSelected) {
+                                                MaterialTheme.colorScheme.onPrimary
+                                            } else {
+                                                MaterialTheme.colorScheme.onSurface
+                                            }
+                                        )
+                                        val dayDotColors = buildList {
+                                            if (hasFoodReserved) add(if (isSelected) Color.White else FoodReservedColor)
+                                            if (hasFoodAvailable) add(if (isSelected) Color(0xFFFFD580) else FoodAvailableColor)
+                                            if (hasPoolReserved) add(if (isSelected) Color(0xFF80DEEA) else PoolReservedColor)
+                                            if (hasPoolAvailable) add(if (isSelected) Color(0xFFB2EBF2) else PoolAvailableColor)
+                                            if (hasGymReserved) add(if (isSelected) Color(0xFFE1BEE7) else GymReservedColor)
+                                            if (hasGymAvailable) add(if (isSelected) Color(0xFFF3E5F5) else GymAvailableColor)
+                                            if (hasDeadline) add(if (isSelected) Color(0xFF90CAF9) else CoursesDeadlineColor)
+                                            if (hasManual) add(if (isSelected) Color(0xFFF48FB1) else ManualEventColor)
+                                        }
+                                        if (dayDotColors.isNotEmpty()) {
+                                            Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                                                dayDotColors.take(6).forEach { dotColor ->
+                                                    Box(
+                                                        modifier = Modifier
+                                                            .size(4.5.dp)
+                                                            .clip(CircleShape)
+                                                            .background(dotColor)
+                                                    )
+                                                }
                                             }
                                         }
                                     }

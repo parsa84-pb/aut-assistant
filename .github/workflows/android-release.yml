@@ -142,14 +142,18 @@ jobs:
           fi
           echo "tag=$TAG_NAME" >> "$GITHUB_OUTPUT"
 
-      - name: Build Desktop Windows package
+      - name: Build Desktop Windows packages
         if: matrix.platform == 'windows'
         shell: pwsh
         run: |
-          ./gradlew :desktopApp:createDistributable
+          ./gradlew :desktopApp:createDistributable :desktopApp:packageMsi -PenableMsi=true --no-daemon
           New-Item -ItemType Directory -Force -Path release-out | Out-Null
           $appDir = Get-ChildItem "desktopApp/build/compose/binaries/main/app" -Directory | Select-Object -First 1
           Compress-Archive -Path "$($appDir.FullName)/*" -DestinationPath "release-out/aut-assistant-${{ steps.meta.outputs.tag }}-windows-x64.zip" -Force
+          $msiFile = Get-ChildItem "desktopApp/build/compose/binaries/main/msi/*.msi" -File | Select-Object -First 1
+          if ($msiFile) {
+            Copy-Item -Path $msiFile.FullName -Destination "release-out/aut-assistant-${{ steps.meta.outputs.tag }}-windows-x64.msi" -Force
+          }
 
       - name: Build Desktop Linux packages
         if: matrix.platform == 'linux'

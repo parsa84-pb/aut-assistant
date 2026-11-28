@@ -2,10 +2,16 @@ package ir.aut.foodnotifier.ui
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -22,17 +28,22 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationRail
+import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import ir.aut.foodnotifier.data.local.PlatformTarget
@@ -58,111 +69,136 @@ fun AutFoodAppRoot(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(innerPadding)
+                    .padding(innerPadding),
+                contentAlignment = Alignment.Center
             ) {
-                LoginScreen(
-                    isLoading = state.isLoading,
-                    errorMessage = state.errorMessage,
-                    onLogin = controller::login
-                )
+                Box(modifier = Modifier.widthIn(max = 480.dp).fillMaxSize()) {
+                    LoginScreen(
+                        isLoading = state.isLoading,
+                        errorMessage = state.errorMessage,
+                        onLogin = controller::login
+                    )
+                }
             }
         }
     } else {
         var selectedTab by rememberSaveable { mutableIntStateOf(0) }
         val titles = listOf("دستیار امیرکبیر", "پایش و رزرو خودکار", "تنظیمات")
+        val navItems: List<Pair<String, ImageVector>> = listOf(
+            "تقویم" to Icons.Default.CalendarMonth,
+            "خودکار" to Icons.Default.AutoAwesome,
+            "تنظیمات" to Icons.Default.Settings
+        )
 
         if (showGuideScreen) {
             GuideScreen(onBack = { showGuideScreen = false })
         } else {
-            Scaffold(
-                topBar = {
-                    CenterAlignedTopAppBar(
-                        title = {
-                            Text(
-                                text = titles[selectedTab],
-                                fontWeight = FontWeight.Bold
+            BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+                val isWide = maxWidth >= 820.dp
+                val mainScaffold: @Composable () -> Unit = {
+                    Scaffold(
+                        modifier = Modifier.fillMaxSize(),
+                        topBar = {
+                            CenterAlignedTopAppBar(
+                                title = {
+                                    Text(
+                                        text = titles[selectedTab],
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
                             )
+                        },
+                        bottomBar = {
+                            if (!isWide) {
+                                NavigationBar {
+                                    navItems.forEachIndexed { idx, (label, icon) ->
+                                        NavigationBarItem(
+                                            selected = selectedTab == idx,
+                                            onClick = {
+                                                controller.clearMessages()
+                                                selectedTab = idx
+                                            },
+                                            icon = { Icon(icon, contentDescription = null) },
+                                            label = { Text(label) }
+                                        )
+                                    }
+                                }
+                            }
                         }
-                    )
-                },
-                bottomBar = {
-                    NavigationBar {
-                        NavigationBarItem(
-                            selected = selectedTab == 0,
-                            onClick = {
-                                controller.clearMessages()
-                                selectedTab = 0
-                            },
-                            icon = { Icon(Icons.Default.CalendarMonth, contentDescription = null) },
-                            label = { Text("تقویم") }
-                        )
-                        NavigationBarItem(
-                            selected = selectedTab == 1,
-                            onClick = {
-                                controller.clearMessages()
-                                selectedTab = 1
-                            },
-                            icon = { Icon(Icons.Default.AutoAwesome, contentDescription = null) },
-                            label = { Text("خودکار") }
-                        )
-                        NavigationBarItem(
-                            selected = selectedTab == 2,
-                            onClick = {
-                                controller.clearMessages()
-                                selectedTab = 2
-                            },
-                            icon = { Icon(Icons.Default.Settings, contentDescription = null) },
-                            label = { Text("تنظیمات") }
-                        )
+                    ) { innerPadding ->
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(innerPadding)
+                        ) {
+                            when (selectedTab) {
+                                0 -> CalendarScreen(
+                                    state = state,
+                                    onSelectDate = controller::selectDate,
+                                    onChangeMonth = controller::changeMonth,
+                                    onJumpToToday = controller::jumpToToday,
+                                    onSetFilterMode = controller::setFilterMode,
+                                    onRefresh = controller::refreshMenus,
+                                    onToggleReservation = controller::submitReservation,
+                                    onAddManualEvent = controller::addManualEvent,
+                                    onDeleteManualEvent = controller::deleteManualEvent
+                                )
+                                1 -> MenuWatchScreen(
+                                    state = state,
+                                    onRunWednesdayCheckNow = controller::runWednesdayCheckNow,
+                                    onSelectWednesdayInterval = controller::setWednesdayCheckInterval,
+                                    onUpdateFoodAutoConfig = controller::updateFoodAutoConfig,
+                                    onUpdateSportAutoConfig = controller::updateSportAutoConfig,
+                                    onExecutePlannedCandidates = controller::executePlannedCandidates,
+                                    onClearManualCancellations = controller::clearManualCancellations
+                                )
+                                2 -> SettingsScreen(
+                                    state = state,
+                                    updateState = updateState,
+                                    onSelectThemeMode = controller::setThemeMode,
+                                    onSelectThemePalette = controller::setThemePalette,
+                                    onUpdateGender = controller::updateGender,
+                                    onToggleCafeteria = controller::toggleCafeteriaEnabled,
+                                    onToggleDailyNotification = controller::setDailyNotificationEnabled,
+                                    onToggleDailyNotifyWhenEmpty = controller::setDailyNotifyWhenEmpty,
+                                    onSelectDailyHour = controller::setDailyNotificationTime,
+                                    onTestDailyNotification = controller::testDailyNotificationNow,
+                                    onToggleWednesdayWatcher = controller::setWednesdayWatcherEnabled,
+                                    onToggleCoursesSync = controller::setCoursesSyncEnabled,
+                                    onRescanCoursesPdfs = controller::rescanCoursesPdfs,
+                                    onCheckForUpdates = { controller.checkForUpdates(manual = true) },
+                                    onOpenGuide = { showGuideScreen = true },
+                                    onOpenChangelog = controller::openChangelogDialog,
+                                    onLogout = controller::logout
+                                )
+                            }
+                        }
                     }
                 }
-            ) { innerPadding ->
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(innerPadding)
-                ) {
-                    when (selectedTab) {
-                        0 -> CalendarScreen(
-                            state = state,
-                            onSelectDate = controller::selectDate,
-                            onChangeMonth = controller::changeMonth,
-                            onJumpToToday = controller::jumpToToday,
-                            onSetFilterMode = controller::setFilterMode,
-                            onRefresh = controller::refreshMenus,
-                            onToggleReservation = controller::submitReservation,
-                            onAddManualEvent = controller::addManualEvent,
-                            onDeleteManualEvent = controller::deleteManualEvent
-                        )
-                        1 -> MenuWatchScreen(
-                            state = state,
-                            onRunWednesdayCheckNow = controller::runWednesdayCheckNow,
-                            onSelectWednesdayInterval = controller::setWednesdayCheckInterval,
-                            onUpdateFoodAutoConfig = controller::updateFoodAutoConfig,
-                            onUpdateSportAutoConfig = controller::updateSportAutoConfig,
-                            onExecutePlannedCandidates = controller::executePlannedCandidates,
-                            onClearManualCancellations = controller::clearManualCancellations
-                        )
-                        2 -> SettingsScreen(
-                            state = state,
-                            updateState = updateState,
-                            onSelectThemeMode = controller::setThemeMode,
-                            onSelectThemePalette = controller::setThemePalette,
-                            onUpdateGender = controller::updateGender,
-                            onToggleCafeteria = controller::toggleCafeteriaEnabled,
-                            onToggleDailyNotification = controller::setDailyNotificationEnabled,
-                            onToggleDailyNotifyWhenEmpty = controller::setDailyNotifyWhenEmpty,
-                            onSelectDailyHour = controller::setDailyNotificationTime,
-                            onTestDailyNotification = controller::testDailyNotificationNow,
-                            onToggleWednesdayWatcher = controller::setWednesdayWatcherEnabled,
-                            onToggleCoursesSync = controller::setCoursesSyncEnabled,
-                            onRescanCoursesPdfs = controller::rescanCoursesPdfs,
-                            onCheckForUpdates = { controller.checkForUpdates(manual = true) },
-                            onOpenGuide = { showGuideScreen = true },
-                            onOpenChangelog = controller::openChangelogDialog,
-                            onLogout = controller::logout
-                        )
+
+                if (isWide) {
+                    Row(modifier = Modifier.fillMaxSize()) {
+                        NavigationRail(modifier = Modifier.fillMaxHeight()) {
+                            Spacer(modifier = Modifier.height(12.dp))
+                            navItems.forEachIndexed { idx, (label, icon) ->
+                                NavigationRailItem(
+                                    selected = selectedTab == idx,
+                                    onClick = {
+                                        controller.clearMessages()
+                                        selectedTab = idx
+                                    },
+                                    icon = { Icon(icon, contentDescription = null) },
+                                    label = { Text(label) }
+                                )
+                            }
+                        }
+                        VerticalDivider()
+                        Box(modifier = Modifier.weight(1f).fillMaxSize()) {
+                            mainScaffold()
+                        }
                     }
+                } else {
+                    mainScaffold()
                 }
             }
         }

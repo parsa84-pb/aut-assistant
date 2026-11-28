@@ -1,6 +1,7 @@
 package ir.aut.foodnotifier.ui.screens
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -125,7 +126,13 @@ fun MenuWatchScreen(
         }"
     }
 
-    Column(modifier = Modifier.fillMaxSize()) {
+    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+        val outerHPad = ((maxWidth - 880.dp) / 2f).coerceAtLeast(0.dp)
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = outerHPad)
+        ) {
         SingleChoiceSegmentedButtonRow(
             modifier = Modifier
                 .fillMaxWidth()
@@ -455,6 +462,7 @@ fun MenuWatchScreen(
                     else -> BreakfastPlaceholderSection()
                 }
             }
+        }
         }
     }
 
