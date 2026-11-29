@@ -1,7 +1,5 @@
 package ir.aut.foodnotifier.desktop
 
-import androidx.compose.ui.window.Notification
-import androidx.compose.ui.window.TrayState
 import ir.aut.foodnotifier.data.local.AppBuildInfo
 import ir.aut.foodnotifier.data.local.PdfTextExtractor
 import ir.aut.foodnotifier.data.local.PlatformBridge
@@ -173,13 +171,13 @@ class DesktopBackgroundScheduler(
 }
 
 class DesktopPlatformBridge(
-    private val trayState: TrayState,
+    private val notifyDesktopHandler: (title: String, message: String) -> Unit,
     private val schedulerProvider: () -> DesktopBackgroundScheduler?
 ) : PlatformBridge {
 
     override val buildInfo = AppBuildInfo(
-        versionName = "3.1.0",
-        versionCode = 11,
+        versionName = "3.1.1",
+        versionCode = 12,
         platformTarget = detectDesktopPlatform()
     )
 
@@ -269,7 +267,7 @@ class DesktopPlatformBridge(
 
     private fun notifyDesktop(title: String, message: String) {
         runCatching {
-            trayState.sendNotification(Notification(title, message, Notification.Type.Info))
+            notifyDesktopHandler(title, message)
         }
     }
 

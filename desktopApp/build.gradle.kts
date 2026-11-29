@@ -35,7 +35,7 @@ compose.desktop {
             }
             targetFormats(*formats.toTypedArray())
             packageName = "AUT-Assistant"
-            packageVersion = "3.1.0"
+            packageVersion = "3.1.1"
             description = "AUT Assistant - Food, Sports and Courses Calendar"
             vendor = "Mahbodbe"
 

@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>گزارش فنی کامل دستیار امیرکبیر (AUT Assistant v3.1.0)</title>
+  <title>گزارش فنی کامل دستیار امیرکبیر (AUT Assistant v3.1.1)</title>
   <style>
     @import url('https://cdn.jsdelivr.net/gh/rastikerdar/vazirmatn@v33.003/Vazirmatn-font-face.css');
 
@@ -286,7 +286,7 @@
     <h1>گزارش فنی جامع: معماری و عملکرد «دستیار امیرکبیر» (<span class="ltr">aut-assistant</span>)</h1>
     <p>بررسی معماری چندسکویی (<span class="ltr">Kotlin Multiplatform</span>) از اولین درخواست <span class="ltr">HTTP</span> به سامانه‌های دانشگاه صنعتی امیرکبیر تا پردازش <span class="ltr">HTML / PDF</span>، موتور رزرو خودکار، ذخیره‌سازی رمزنگاری‌شده، زمان‌بندی پس‌زمینه و رندر واکنش‌گرا در اندروید و دسکتاپ</p>
     <div class="meta-badges">
-      <span class="badge">نسخه ۳.۱.۰ (<span class="ltr">versionCode = 11</span>)</span>
+      <span class="badge">نسخه ۳.۱.۱ (<span class="ltr">versionCode = 12</span>)</span>
       <span class="badge">پلتفرم‌ها: <span class="ltr">Android · Windows · Linux · macOS</span></span>
       <span class="badge">کدگذاری: <span class="ltr">UTF-8 / RTL</span></span>
       <span class="badge">ساخته‌شده با <span class="ltr">Gemini 4 Hydrogen</span> در <span class="ltr">Antigravity</span></span>
@@ -401,7 +401,8 @@
     <ul>
       <li><strong>موتور <code>AutoReservePlanner</code>:</strong> دارای سه تنظیم مستقل برای <strong>غذا</strong> (حالت خاموش / یک‌لمس هوشمند / تمام‌خودکار با سقف قیمت، حداقل اعتبار، ترتیب سلف و کلمات کلیدی و خط قرمز)، <strong>باشگاه/استخر</strong> (قوانین هفتگی با سانس دقیق اولویت‌بندی‌شده) و جایگاه آماده <strong>صبحانه خوابگاهی</strong>. همراه با پیش‌نمایش <code>Dry Run</code> و احترام به لغو دستی کاربر.</li>
       <li><strong>پایش چهارشنبه‌ها و یادآور روزانه:</strong> بررسی خودکار چهارشنبه‌ها از ساعت ۱۰:۰۰ صبح با بازه انتخابی <strong>۱۰، ۱۵ یا ۳۰ دقیقه</strong>؛ روی اندروید با <code>AlarmManager + WorkManager</code> و روی دسکتاپ تا زمان باز بودن پنجره یا <span class="ltr">System Tray</span> بدون محدودیت باتری (<span class="ltr">Doze</span>).</li>
-      <li><strong>نوتیفیکیشن تمیز در ویندوز (نسخه ۳.۱.۰):</strong> رفع مشکل کدگذاری تایتل بالای Toast ویندوز با جداسازی عنوان انگلیسی <code>AUT Assistant</code> در متادیتای <span class="ltr">Tray / PE</span> همراه با پشتیبانی کامل متون فارسی در بدنه اعلان و اجرای دسکتاپ با <code>-Dfile.encoding=UTF-8</code>.</li>
+      <li><strong>اجرای تک‌نمونه‌ای و منوی مدرن دسکتاپ (نسخه ۳.۱.۱):</strong> مدیریت تک‌نمونه‌ای با قفل فایل و سوکت محلی (<code>SingleInstanceManager</code>) برای جلوگیری از تکرار آیکون در <code>System Tray</code>، به‌همراه منوی پاپ‌آپ گرافیکی <span class="ltr">Compose Material 3</span> راست‌چین با فونت وزیرمتن جهت رفع مشکل رندر کاراکتر در منوی کلاسیک <span class="ltr">AWT</span> و هم‌ترازی با تم برنامه.</li>
+      <li><strong>نوتیفیکیشن تمیز در ویندوز:</strong> رفع مشکل کدگذاری تایتل بالای Toast ویندوز با جداسازی عنوان انگلیسی <code>AUT Assistant</code> در متادیتای <span class="ltr">Tray / PE</span> همراه با پشتیبانی کامل متون فارسی در بدنه اعلان و اجرای دسکتاپ با <code>-Dfile.encoding=UTF-8</code>.</li>
     </ul>
   </section>
 
@@ -419,7 +420,7 @@
     </ul>
   </section>
 
-  <p class="footer-note">گزارش فنی دستیار امیرکبیر (<span class="ltr">aut-assistant v3.1.0</span>) — طراحی و توسعه با <span class="ltr">Vibe Coding (Gemini 4 Hydrogen / Antigravity)</span></p>
+  <p class="footer-note">گزارش فنی دستیار امیرکبیر (<span class="ltr">aut-assistant v3.1.1</span>) — طراحی و توسعه با <span class="ltr">Vibe Coding (Gemini 4 Hydrogen / Antigravity)</span></p>
 </div>
 </body>
 </html>

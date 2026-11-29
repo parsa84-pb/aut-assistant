@@ -15,8 +15,8 @@ android {
         applicationId = "ir.aut.foodnotifier"
         minSdk = 26
         targetSdk = 35
-        versionCode = 11
-        versionName = "3.1.0"
+        versionCode = 12
+        versionName = "3.1.1"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
