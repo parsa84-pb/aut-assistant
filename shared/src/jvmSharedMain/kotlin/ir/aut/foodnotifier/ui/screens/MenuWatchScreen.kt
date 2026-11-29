@@ -70,9 +70,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import ir.aut.foodnotifier.data.model.CafeteriaSummary
+import ir.aut.foodnotifier.data.model.AutoCheckWindow
 import ir.aut.foodnotifier.data.model.AutoFallbackPolicy
 import ir.aut.foodnotifier.data.model.AutoReserveCandidate
 import ir.aut.foodnotifier.data.model.AutoReserveMode
+import ir.aut.foodnotifier.data.model.BreakfastAutoReserveConfig
 import ir.aut.foodnotifier.data.model.Cafeteria
 import ir.aut.foodnotifier.data.model.FacilityType
 import ir.aut.foodnotifier.data.model.FoodAutoReserveConfig
@@ -94,8 +96,10 @@ fun MenuWatchScreen(
     state: MainUiState,
     onRunWednesdayCheckNow: () -> Unit,
     onSelectWednesdayInterval: (Int) -> Unit,
+    onUpdateAutoCheckWindows: (List<AutoCheckWindow>) -> Unit,
     onUpdateFoodAutoConfig: (FoodAutoReserveConfig) -> Unit,
     onUpdateSportAutoConfig: (SportAutoReserveConfig) -> Unit,
+    onUpdateBreakfastAutoConfig: (BreakfastAutoReserveConfig) -> Unit,
     onExecutePlannedCandidates: (List<AutoReserveCandidate>) -> Unit,
     onClearManualCancellations: () -> Unit
 ) {
@@ -103,6 +107,7 @@ fun MenuWatchScreen(
     var rulesSubTab by rememberSaveable { mutableIntStateOf(0) } // 0 = Food, 1 = Sports, 2 = Breakfast
     var showRuleDialogFor by remember { mutableStateOf<SportAutoReserveRule?>(null) }
     var creatingNewSportRule by remember { mutableStateOf(false) }
+    var showAddCheckWindowDialog by remember { mutableStateOf(false) }
 
     val activeDailyCafeterias = remember(state.cafeterias, state.excludedFacilityKeys) {
         state.cafeterias.filter {
@@ -113,15 +118,21 @@ fun MenuWatchScreen(
         }
     }
 
-    val nextTriggerJalali = remember(state.lastWednesdayCheckEpochMillis, state.wednesdayCheckIntervalMinutes) {
-        val nextMs = ScheduleTiming.computeNextWednesdayTriggerMillis(
+    val nextTriggerJalali = remember(
+        state.lastWednesdayCheckEpochMillis,
+        state.wednesdayCheckIntervalMinutes,
+        state.autoCheckWindows
+    ) {
+        val nextMs = ScheduleTiming.computeNextPollingTriggerMillis(
             now = ZonedDateTime.now(),
             isCurrentCycleCompleted = false,
+            windows = state.autoCheckWindows,
             intervalMinutes = state.wednesdayCheckIntervalMinutes
         )
         val dt = Instant.ofEpochMilli(nextMs).atZone(ZoneId.systemDefault()).toLocalDateTime()
         val j = JalaliCalendar.toJalali(dt.toLocalDate())
-        "${j.formatSlashPersian()} ساعت ${
+        val dayName = JalaliCalendar.dayOfWeekNameFa(dt.dayOfWeek)
+        "$dayName ${j.formatSlashPersian()} ساعت ${
             JalaliCalendar.toPersianDigits(String.format("%02d:%02d", dt.hour, dt.minute))
         }"
     }
@@ -211,7 +222,7 @@ fun MenuWatchScreen(
                                 )
                                 Spacer(modifier = Modifier.width(8.dp))
                                 Text(
-                                    text = "پایش خودکار چهارشنبه‌ها و رزرو سریع",
+                                    text = "زمان‌بندی پایش خودکار و رزرو سریع",
                                     style = MaterialTheme.typography.titleMedium,
                                     fontWeight = FontWeight.Bold,
                                     color = MaterialTheme.colorScheme.onPrimaryContainer
@@ -224,19 +235,84 @@ fun MenuWatchScreen(
                                 fontWeight = FontWeight.SemiBold,
                                 color = MaterialTheme.colorScheme.onPrimaryContainer
                             )
-                            Spacer(modifier = Modifier.height(6.dp))
+                            Spacer(modifier = Modifier.height(8.dp))
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = "بازه‌های روز و ساعت بررسی:",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer
+                                )
+                                OutlinedButton(onClick = { showAddCheckWindowDialog = true }) {
+                                    Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    Spacer(modifier = Modifier.width(4.dp))
+                                    Text("افزودن بازه", style = MaterialTheme.typography.labelSmall)
+                                }
+                            }
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                state.autoCheckWindows.forEach { win ->
+                                    val dayLabel = ScheduleTiming.jalaliDayNameFromIndex(win.dayIndex)
+                                    val fromStr = JalaliCalendar.toPersianDigits(String.format("%02d:%02d", win.startHour, win.startMinute))
+                                    val toStr = JalaliCalendar.toPersianDigits(String.format("%02d:%02d", win.endHour, win.endMinute))
+                                    Surface(
+                                        shape = RoundedCornerShape(10.dp),
+                                        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.72f),
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(horizontal = 10.dp, vertical = 4.dp),
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Text(
+                                                text = "$dayLabel‌ها • از $fromStr تا $toStr",
+                                                style = MaterialTheme.typography.bodySmall,
+                                                fontWeight = FontWeight.SemiBold,
+                                                modifier = Modifier.weight(1f)
+                                            )
+                                            Switch(
+                                                checked = win.enabled,
+                                                onCheckedChange = { checked ->
+                                                    val updated = state.autoCheckWindows.map {
+                                                        if (it.id == win.id) it.copy(enabled = checked) else it
+                                                    }
+                                                    onUpdateAutoCheckWindows(updated)
+                                                }
+                                            )
+                                            if (state.autoCheckWindows.size > 1) {
+                                                IconButton(
+                                                    onClick = {
+                                                        onUpdateAutoCheckWindows(
+                                                            state.autoCheckWindows.filterNot { it.id == win.id }
+                                                        )
+                                                    }
+                                                ) {
+                                                    Icon(Icons.Default.Delete, contentDescription = "حذف")
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                            Spacer(modifier = Modifier.height(8.dp))
                             Text(
-                                text = "فاصلهٔ بررسی خودکار در روز چهارشنبه:",
+                                text = "فاصلهٔ بررسی در طول بازهٔ فعال (حداقل ۱۵ دقیقه):",
                                 style = MaterialTheme.typography.labelMedium,
                                 color = MaterialTheme.colorScheme.onPrimaryContainer
                             )
-                            Row(
+                            FlowRow(
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                                 modifier = Modifier.padding(top = 4.dp)
                             ) {
-                                listOf(10, 15, 30).forEach { mins ->
+                                listOf(15, 20, 30, 45, 60).forEach { mins ->
                                     FilterChip(
-                                        selected = state.wednesdayCheckIntervalMinutes == mins,
+                                        selected = state.wednesdayCheckIntervalMinutes.coerceAtLeast(15) == mins,
                                         onClick = { onSelectWednesdayInterval(mins) },
                                         label = {
                                             Text("هر ${JalaliCalendar.toPersianDigits(mins.toString())} دقیقه")
@@ -276,7 +352,8 @@ fun MenuWatchScreen(
 
                 item {
                     val isPreviewOnly = state.foodAutoConfig.mode == AutoReserveMode.OFF &&
-                        state.sportAutoConfig.mode == AutoReserveMode.OFF
+                        state.sportAutoConfig.mode == AutoReserveMode.OFF &&
+                        (!state.isDormAccount || state.breakfastAutoConfig.mode == AutoReserveMode.OFF)
                     val planToShow = if (isPreviewOnly) state.dryRunAutoPlan else state.activeAutoPlan
                     val candidates = planToShow.allCandidates
 
@@ -300,8 +377,13 @@ fun MenuWatchScreen(
                                 )
                             }
                             Spacer(modifier = Modifier.height(4.dp))
+                            val modeSummary = buildList {
+                                add("غذا: ${state.foodAutoConfig.mode.labelFa}")
+                                if (state.isDormAccount) add("صبحانه: ${state.breakfastAutoConfig.mode.labelFa}")
+                                add("باشگاه/استخر: ${state.sportAutoConfig.mode.labelFa}")
+                            }.joinToString("  |  ")
                             Text(
-                                text = "غذا: ${state.foodAutoConfig.mode.labelFa}  |  باشگاه/استخر: ${state.sportAutoConfig.mode.labelFa}",
+                                text = modeSummary,
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.primary
                             )
@@ -459,11 +541,25 @@ fun MenuWatchScreen(
                         onAddRule = { creatingNewSportRule = true },
                         onEditRule = { rule -> showRuleDialogFor = rule }
                     )
-                    else -> BreakfastPlaceholderSection()
+                    else -> BreakfastAutoReserveSection(
+                        state = state,
+                        config = state.breakfastAutoConfig,
+                        onUpdate = onUpdateBreakfastAutoConfig
+                    )
                 }
             }
         }
         }
+    }
+
+    if (showAddCheckWindowDialog) {
+        AddAutoCheckWindowDialog(
+            onDismiss = { showAddCheckWindowDialog = false },
+            onAdd = { newWin ->
+                onUpdateAutoCheckWindows(state.autoCheckWindows + newWin)
+                showAddCheckWindowDialog = false
+            }
+        )
     }
 
     if (creatingNewSportRule || showRuleDialogFor != null) {
@@ -498,6 +594,7 @@ private fun FoodAutoReserveSection(
     val allFoodCafeterias = remember(state.cafeterias, state.excludedFacilityKeys) {
         state.cafeterias.filter {
             it.facilityType == FacilityType.FOOD.name &&
+                !AutoReservePlanner.isBreakfastCafeteriaName(it.name) &&
                 it.compositeKey !in state.excludedFacilityKeys &&
                 it.id.toString() !in state.excludedFacilityKeys
         }
@@ -985,41 +1082,406 @@ private fun SportAutoReserveSection(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun BreakfastPlaceholderSection() {
+private fun BreakfastAutoReserveSection(
+    state: MainUiState,
+    config: BreakfastAutoReserveConfig,
+    onUpdate: (BreakfastAutoReserveConfig) -> Unit
+) {
+    val breakfastCafs = remember(state.cafeterias, state.excludedFacilityKeys) {
+        state.cafeterias.filter {
+            it.facilityType == FacilityType.FOOD.name &&
+                AutoReservePlanner.isBreakfastCafeteriaName(it.name) &&
+                it.compositeKey !in state.excludedFacilityKeys &&
+                it.id.toString() !in state.excludedFacilityKeys
+        }
+    }
+    val domainBreakfastCafs = remember(breakfastCafs) {
+        breakfastCafs.map {
+            Cafeteria(
+                id = it.id,
+                name = it.name,
+                personGroupId = it.personGroupId,
+                facilityType = FacilityType.FOOD
+            )
+        }
+    }
+    val selectedKeys = remember(config, domainBreakfastCafs) {
+        AutoReservePlanner.resolveEffectiveBreakfastPriority(config, domainBreakfastCafs)
+    }
+
+    var keywordInput by remember { mutableStateOf("") }
+    var blockedInput by remember { mutableStateOf("") }
+    var maxPriceInput by remember(config.maxPriceToman) { mutableStateOf(config.maxPriceToman.toString()) }
+    var minCreditInput by remember(config.minRemainingCreditToman) {
+        mutableStateOf(
+            if (config.minRemainingCreditToman == Long.MIN_VALUE) "" else config.minRemainingCreditToman.toString()
+        )
+    }
+
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(14.dp)
+        contentPadding = PaddingValues(14.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         item {
-            Card(
-                shape = RoundedCornerShape(16.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Column(modifier = Modifier.padding(16.dp)) {
+            Card(shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.padding(14.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(
-                            Icons.Default.FreeBreakfast,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSecondaryContainer
-                        )
+                        Icon(Icons.Default.FreeBreakfast, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
-                            text = "لیست رزرو خودکار صبحانه (ویژه خوابگاهی‌ها)",
+                            text = "حالت اجرای رزرو خودکار صبحانه (دیلی مارکت / خوابگاه)",
                             style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSecondaryContainer
+                            fontWeight = FontWeight.Bold
                         )
                     }
                     Spacer(modifier = Modifier.height(8.dp))
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        AutoReserveMode.entries.forEach { mode ->
+                            FilterChip(
+                                selected = config.mode == mode,
+                                onClick = { onUpdate(config.copy(mode = mode)) },
+                                label = { Text(mode.labelFa) }
+                            )
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(6.dp))
                     Text(
-                        text = "این بخش به‌صورت اختصاصی برای اکانت‌های خوابگاهی (فروشگاه صبحانه دیلی مارکت و صبحانه خوابگاه) در نظر گرفته شده و پس از نهایی شدن ساختار دقیق آیتم‌های صبحانه، در به‌روزرسانی بعدی فعال خواهد شد.",
+                        text = when (config.mode) {
+                            AutoReserveMode.OFF -> "غیرفعال است؛ می‌توانید از پیش‌نمایش Dry Run استفاده کنید."
+                            AutoReserveMode.ONE_TAP -> "به محض انتشار روزهای صبحانه، تمام روزهای مجاز آماده شده و با یک لمس رزرو می‌شوند."
+                            AutoReserveMode.FULL_AUTO -> "به محض باز شدن روزهای جدید صبحانه (بدون نیاز به ساعت)، تمام روزهای انتخابی با رعایت سقف قیمت خودکار رزرو می‌شوند."
+                        },
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSecondaryContainer
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
             }
+        }
+
+        item {
+            Card(shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.padding(14.dp)) {
+                    Text(
+                        text = "روزهای هفتهٔ مجاز برای صبحانه",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        text = "در سامانه برای صبحانه/دیلی‌مارکت صرفاً روز انتخاب می‌شود (بدون ساعت یا سانس) و معمولاً روزهای زیادی در هفته باز هستند.",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(onClick = { onUpdate(config.copy(allowedDayIndices = setOf(0, 1, 2, 3, 4, 5, 6))) }) {
+                            Text("همهٔ روزها", style = MaterialTheme.typography.labelSmall)
+                        }
+                        OutlinedButton(onClick = { onUpdate(config.copy(allowedDayIndices = setOf(0, 1, 2, 3, 4))) }) {
+                            Text("شنبه تا چهارشنبه", style = MaterialTheme.typography.labelSmall)
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(8.dp))
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        JalaliCalendar.FULL_WEEKDAYS_FA.forEachIndexed { idx, label ->
+                            val selected = idx in config.allowedDayIndices
+                            FilterChip(
+                                selected = selected,
+                                onClick = {
+                                    val updated = if (selected) config.allowedDayIndices - idx else config.allowedDayIndices + idx
+                                    onUpdate(config.copy(allowedDayIndices = updated))
+                                },
+                                label = { Text(label) }
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        if (breakfastCafs.isNotEmpty()) {
+            item {
+                Card(shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth()) {
+                    Column(modifier = Modifier.padding(14.dp)) {
+                        Text("اولویت سلف‌های صبحانه", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                        Spacer(modifier = Modifier.height(8.dp))
+                        val ordered = buildList {
+                            selectedKeys.forEach { k -> breakfastCafs.find { it.compositeKey == k }?.let { add(it) } }
+                            breakfastCafs.filter { it.compositeKey !in selectedKeys }.forEach { add(it) }
+                        }
+                        ordered.forEach { caf ->
+                            val activeIdx = selectedKeys.indexOf(caf.compositeKey)
+                            val checked = activeIdx >= 0
+                            Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                Checkbox(
+                                    checked = checked,
+                                    onCheckedChange = { isChecked ->
+                                        val mutable = selectedKeys.toMutableList()
+                                        if (isChecked) {
+                                            if (caf.compositeKey !in mutable) mutable.add(caf.compositeKey)
+                                        } else {
+                                            mutable.remove(caf.compositeKey)
+                                        }
+                                        onUpdate(config.copy(cafeteriaPriorityKeys = mutable))
+                                    }
+                                )
+                                Text(
+                                    text = if (checked) "${JalaliCalendar.toPersianDigits((activeIdx + 1).toString())}. ${caf.name}" else caf.name,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                if (checked && selectedKeys.size > 1) {
+                                    IconButton(
+                                        onClick = {
+                                            if (activeIdx > 0) {
+                                                val mutable = selectedKeys.toMutableList()
+                                                val tmp = mutable[activeIdx - 1]
+                                                mutable[activeIdx - 1] = mutable[activeIdx]
+                                                mutable[activeIdx] = tmp
+                                                onUpdate(config.copy(cafeteriaPriorityKeys = mutable))
+                                            }
+                                        },
+                                        enabled = activeIdx > 0
+                                    ) { Icon(Icons.Default.KeyboardArrowUp, contentDescription = "بالا") }
+                                    IconButton(
+                                        onClick = {
+                                            if (activeIdx < selectedKeys.lastIndex) {
+                                                val mutable = selectedKeys.toMutableList()
+                                                val tmp = mutable[activeIdx + 1]
+                                                mutable[activeIdx + 1] = mutable[activeIdx]
+                                                mutable[activeIdx] = tmp
+                                                onUpdate(config.copy(cafeteriaPriorityKeys = mutable))
+                                            }
+                                        },
+                                        enabled = activeIdx < selectedKeys.lastIndex
+                                    ) { Icon(Icons.Default.KeyboardArrowDown, contentDescription = "پایین") }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        item {
+            Card(shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("اولویت اختیاری و قفل ایمنی قیمت", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedTextField(
+                            value = keywordInput,
+                            onValueChange = { keywordInput = it },
+                            label = { Text("کلمه کلیدی محبوب (اختیاری)") },
+                            singleLine = true,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Button(onClick = {
+                            val kw = keywordInput.trim()
+                            if (kw.isNotEmpty() && kw !in config.itemKeywordPriority) {
+                                onUpdate(config.copy(itemKeywordPriority = config.itemKeywordPriority + kw))
+                                keywordInput = ""
+                            }
+                        }) { Text("افزودن") }
+                    }
+                    if (config.itemKeywordPriority.isNotEmpty()) {
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            config.itemKeywordPriority.forEach { kw ->
+                                FilterChip(
+                                    selected = true,
+                                    onClick = { onUpdate(config.copy(itemKeywordPriority = config.itemKeywordPriority - kw)) },
+                                    label = { Text("$kw ×") }
+                                )
+                            }
+                        }
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedTextField(
+                            value = blockedInput,
+                            onValueChange = { blockedInput = it },
+                            label = { Text("کلمه ممنوعه (اختیاری)") },
+                            singleLine = true,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Button(onClick = {
+                            val kw = blockedInput.trim()
+                            if (kw.isNotEmpty() && kw !in config.blockedKeywords) {
+                                onUpdate(config.copy(blockedKeywords = config.blockedKeywords + kw))
+                                blockedInput = ""
+                            }
+                        }) { Text("افزودن") }
+                    }
+                    if (config.blockedKeywords.isNotEmpty()) {
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            config.blockedKeywords.forEach { kw ->
+                                FilterChip(
+                                    selected = true,
+                                    onClick = { onUpdate(config.copy(blockedKeywords = config.blockedKeywords - kw)) },
+                                    label = { Text("× $kw") }
+                                )
+                            }
+                        }
+                    }
+                    OutlinedTextField(
+                        value = maxPriceInput,
+                        onValueChange = {
+                            maxPriceInput = it
+                            it.toLongOrNull()?.let { v -> if (v > 0L) onUpdate(config.copy(maxPriceToman = v)) }
+                        },
+                        label = { Text("سقف قیمت هر روز صبحانه (تومان)") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    OutlinedTextField(
+                        value = minCreditInput,
+                        onValueChange = {
+                            minCreditInput = it
+                            val parsed = if (it.isBlank()) Long.MIN_VALUE else it.toLongOrNull()
+                            if (parsed != null) onUpdate(config.copy(minRemainingCreditToman = parsed))
+                        },
+                        label = { Text("حداقل اعتبار باقی‌مانده بعد از رزرو (تومان، خالی = بدون قفل)") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun AddAutoCheckWindowDialog(
+    onDismiss: () -> Unit,
+    onAdd: (AutoCheckWindow) -> Unit
+) {
+    var selectedDay by remember { mutableIntStateOf(4) } // چهارشنبه
+    var startHour by remember { mutableIntStateOf(10) }
+    var startMinute by remember { mutableIntStateOf(0) }
+    var endHour by remember { mutableIntStateOf(17) }
+    var endMinute by remember { mutableIntStateOf(0) }
+    var errorMsg by remember { mutableStateOf<String?>(null) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("افزودن بازه زمانی پایش خودکار") },
+        text = {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Text("روز هفته:", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    JalaliCalendar.FULL_WEEKDAYS_FA.forEachIndexed { idx, label ->
+                        FilterChip(
+                            selected = selectedDay == idx,
+                            onClick = { selectedDay = idx },
+                            label = { Text(label) }
+                        )
+                    }
+                }
+                HorizontalDivider()
+                TimeSteppingRow(
+                    label = "از ساعت:",
+                    hour = startHour,
+                    minute = startMinute,
+                    onChange = { h, m -> startHour = h; startMinute = m; errorMsg = null }
+                )
+                TimeSteppingRow(
+                    label = "تا ساعت:",
+                    hour = endHour,
+                    minute = endMinute,
+                    onChange = { h, m -> endHour = h; endMinute = m; errorMsg = null }
+                )
+                errorMsg?.let { err ->
+                    Text(err, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error)
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = {
+                    val startTotal = startHour * 60 + startMinute
+                    val endTotal = endHour * 60 + endMinute
+                    if (endTotal <= startTotal) {
+                        errorMsg = "ساعت پایان باید بعد از ساعت شروع باشد."
+                        return@Button
+                    }
+                    onAdd(
+                        AutoCheckWindow(
+                            id = UUID.randomUUID().toString(),
+                            dayIndex = selectedDay,
+                            startHour = startHour,
+                            startMinute = startMinute,
+                            endHour = endHour,
+                            endMinute = endMinute,
+                            enabled = true
+                        )
+                    )
+                }
+            ) { Text("ثبت بازه") }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("انصراف") }
+        }
+    )
+}
+
+@Composable
+private fun TimeSteppingRow(
+    label: String,
+    hour: Int,
+    minute: Int,
+    onChange: (Int, Int) -> Unit
+) {
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Text(label, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold)
+            Text(
+                text = JalaliCalendar.toPersianDigits(String.format("%02d:%02d", hour, minute)),
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.primary
+            )
+        }
+        Spacer(modifier = Modifier.height(4.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            OutlinedButton(
+                onClick = { onChange((hour - 1).coerceAtLeast(0), minute) },
+                modifier = Modifier.weight(1f),
+                contentPadding = PaddingValues(horizontal = 4.dp, vertical = 4.dp)
+            ) { Text("-۱ ساعت", style = MaterialTheme.typography.labelSmall) }
+            OutlinedButton(
+                onClick = { onChange((hour + 1).coerceAtMost(23), minute) },
+                modifier = Modifier.weight(1f),
+                contentPadding = PaddingValues(horizontal = 4.dp, vertical = 4.dp)
+            ) { Text("+۱ ساعت", style = MaterialTheme.typography.labelSmall) }
+            OutlinedButton(
+                onClick = {
+                    val total = (hour * 60 + minute - 15).coerceAtLeast(0)
+                    onChange(total / 60, total % 60)
+                },
+                modifier = Modifier.weight(1f),
+                contentPadding = PaddingValues(horizontal = 4.dp, vertical = 4.dp)
+            ) { Text("-۱۵د", style = MaterialTheme.typography.labelSmall) }
+            OutlinedButton(
+                onClick = {
+                    val total = (hour * 60 + minute + 15).coerceAtMost(23 * 60 + 45)
+                    onChange(total / 60, total % 60)
+                },
+                modifier = Modifier.weight(1f),
+                contentPadding = PaddingValues(horizontal = 4.dp, vertical = 4.dp)
+            ) { Text("+۱۵د", style = MaterialTheme.typography.labelSmall) }
         }
     }
 }

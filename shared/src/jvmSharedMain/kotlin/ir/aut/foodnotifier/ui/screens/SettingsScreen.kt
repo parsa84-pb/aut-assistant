@@ -5,6 +5,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -15,7 +17,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -51,6 +52,7 @@ import ir.aut.foodnotifier.ui.MainUiState
 import ir.aut.foodnotifier.ui.UpdateUiState
 import ir.aut.foodnotifier.util.JalaliCalendar
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun SettingsScreen(
     state: MainUiState,
@@ -143,8 +145,12 @@ fun SettingsScreen(
                         fontWeight = FontWeight.SemiBold
                     )
                     Spacer(modifier = Modifier.height(6.dp))
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        items(AppThemePalette.entries) { palette ->
+                    FlowRow(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        AppThemePalette.entries.forEach { palette ->
                             FilterChip(
                                 selected = state.themePalette == palette,
                                 onClick = { onSelectThemePalette(palette) },
@@ -269,14 +275,26 @@ fun SettingsScreen(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
+                    val activeWindows = state.autoCheckWindows.filter { it.enabled }
+                    val windowsSummary = if (activeWindows.isEmpty()) {
+                        "چهارشنبه‌ها ۱۰:۰۰ تا ۲۰:۰۰"
+                    } else {
+                        activeWindows.joinToString(" • ") { win ->
+                            val dayName = ir.aut.foodnotifier.util.ScheduleTiming.jalaliDayNameFromIndex(win.dayIndex)
+                            val fromStr = JalaliCalendar.toPersianDigits(String.format("%02d:%02d", win.startHour, win.startMinute))
+                            val toStr = JalaliCalendar.toPersianDigits(String.format("%02d:%02d", win.endHour, win.endMinute))
+                            "$dayName $fromStr-$toStr"
+                        }
+                    }
+                    val intervalFa = JalaliCalendar.toPersianDigits(state.wednesdayCheckIntervalMinutes.coerceAtLeast(15).toString())
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "پایش خودکار چهارشنبه‌ها",
+                            text = "پایش خودکار منو و رزرو",
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.Bold
                         )
                         Text(
-                            text = "چک هر ۳۰ دقیقه از ۱۰:۰۰ صبح تا انتشار کامل لیست غذای هفته بعد",
+                            text = "بازه: $windowsSummary (هر $intervalFa دقیقه؛ تنظیم جزئیات در تب «خودکار»)",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )

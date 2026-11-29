@@ -4,6 +4,7 @@ import ir.aut.foodnotifier.data.model.AutoFallbackPolicy
 import ir.aut.foodnotifier.data.model.AutoReserveCandidate
 import ir.aut.foodnotifier.data.model.AutoReserveMode
 import ir.aut.foodnotifier.data.model.AutoReservePlanResult
+import ir.aut.foodnotifier.data.model.BreakfastAutoReserveConfig
 import ir.aut.foodnotifier.data.model.Cafeteria
 import ir.aut.foodnotifier.data.model.FacilityType
 import ir.aut.foodnotifier.data.model.FoodAutoReserveConfig
@@ -14,11 +15,23 @@ import ir.aut.foodnotifier.util.JalaliCalendar
 
 object AutoReservePlanner {
 
+    fun isBreakfastCafeteriaName(name: String): Boolean {
+        val n = name.trim()
+        return n.contains("صبحانه") || n.contains("دیلی مارکت")
+    }
+
+    fun isBreakfastItem(item: FoodItem): Boolean =
+        item.facilityType == FacilityType.FOOD &&
+            (isBreakfastCafeteriaName(item.cafeteriaName) || normalizeMealBucket(item.mealName) == "صبحانه")
+
     fun slotKeyForItem(item: FoodItem): String {
-        return if (item.facilityType == FacilityType.FOOD) {
-            "${item.jalaliDate}|FOOD|${normalizeMealBucket(item.mealName)}"
-        } else {
-            "${item.jalaliDate}|SPORT|${item.personGroupId}_${item.cafeteriaId}"
+        return when {
+            item.facilityType != FacilityType.FOOD ->
+                "${item.jalaliDate}|SPORT|${item.personGroupId}_${item.cafeteriaId}"
+            isBreakfastItem(item) ->
+                "${item.jalaliDate}|BREAKFAST"
+            else ->
+                "${item.jalaliDate}|FOOD|${normalizeMealBucket(item.mealName)}"
         }
     }
 
@@ -46,7 +59,8 @@ object AutoReservePlanner {
         sportConfig: SportAutoReserveConfig,
         currentCreditRial: Long?,
         manuallyCancelledSlots: Set<String>,
-        ignoreModeOffForPreview: Boolean = false
+        ignoreModeOffForPreview: Boolean = false,
+        breakfastConfig: BreakfastAutoReserveConfig = BreakfastAutoReserveConfig()
     ): AutoReservePlanResult {
         val futureItems = allItems
             .filter { it.jalaliDate >= todayJalali }
@@ -54,19 +68,20 @@ object AutoReservePlanner {
 
         val foodCandidates = mutableListOf<AutoReserveCandidate>()
         val sportCandidates = mutableListOf<AutoReserveCandidate>()
+        val breakfastCandidates = mutableListOf<AutoReserveCandidate>()
         val skippedNotes = mutableListOf<String>()
 
-        var remainingFoodCredit = currentCreditRial
+        var remainingCredit = currentCreditRial
         if (ignoreModeOffForPreview || foodConfig.mode != AutoReserveMode.OFF) {
             val effectivePriority = resolveEffectiveFoodPriority(foodConfig, cafeterias)
             if (effectivePriority.isEmpty()) {
                 skippedNotes.add("هیچ سلف غذایی فعالی برای قوانین غذا انتخاب نشده است.")
             } else {
-                remainingFoodCredit = planFood(
+                remainingCredit = planFood(
                     futureItems = futureItems,
                     priorityKeys = effectivePriority,
                     foodConfig = foodConfig,
-                    initialCreditRial = remainingFoodCredit,
+                    initialCreditRial = remainingCredit,
                     manuallyCancelledSlots = manuallyCancelledSlots,
                     outCandidates = foodCandidates,
                     outSkipped = skippedNotes
@@ -74,12 +89,26 @@ object AutoReservePlanner {
             }
         }
 
-        var remainingSportCredit = remainingFoodCredit
+        if (ignoreModeOffForPreview || breakfastConfig.mode != AutoReserveMode.OFF) {
+            val breakfastKeys = resolveEffectiveBreakfastPriority(breakfastConfig, cafeterias)
+            if (breakfastKeys.isNotEmpty()) {
+                remainingCredit = planBreakfast(
+                    futureItems = futureItems,
+                    priorityKeys = breakfastKeys,
+                    breakfastConfig = breakfastConfig,
+                    initialCreditRial = remainingCredit,
+                    manuallyCancelledSlots = manuallyCancelledSlots,
+                    outCandidates = breakfastCandidates,
+                    outSkipped = skippedNotes
+                )
+            }
+        }
+
         if (ignoreModeOffForPreview || sportConfig.mode != AutoReserveMode.OFF) {
             planSports(
                 futureItems = futureItems,
                 sportConfig = sportConfig,
-                initialCreditRial = remainingSportCredit,
+                initialCreditRial = remainingCredit,
                 manuallyCancelledSlots = manuallyCancelledSlots,
                 outCandidates = sportCandidates,
                 outSkipped = skippedNotes
@@ -89,8 +118,25 @@ object AutoReservePlanner {
         return AutoReservePlanResult(
             foodCandidates = foodCandidates,
             sportCandidates = sportCandidates,
+            breakfastCandidates = breakfastCandidates,
             skippedNotes = skippedNotes.distinct()
         )
+    }
+
+    fun resolveEffectiveBreakfastPriority(
+        config: BreakfastAutoReserveConfig,
+        cafeterias: List<Cafeteria>
+    ): List<String> {
+        val allBreakfastKeys = cafeterias
+            .filter { it.facilityType == FacilityType.FOOD && isBreakfastCafeteriaName(it.name) }
+            .map { it.compositeKey }
+        if (config.cafeteriaPriorityKeys.isEmpty()) return allBreakfastKeys
+        val valid = allBreakfastKeys.toSet()
+        return if (valid.isEmpty()) {
+            config.cafeteriaPriorityKeys
+        } else {
+            config.cafeteriaPriorityKeys.filter { it in valid }.ifEmpty { allBreakfastKeys }
+        }
     }
 
     fun resolveEffectiveFoodPriority(
@@ -101,8 +147,7 @@ object AutoReservePlanner {
             .filter {
                 it.facilityType == FacilityType.FOOD &&
                     !it.name.contains("مکمل") &&
-                    !it.name.contains("دیلی مارکت") &&
-                    !it.name.contains("صبحانه")
+                    !isBreakfastCafeteriaName(it.name)
             }
             .map { it.compositeKey }
         if (config.cafeteriaPriorityKeys.isEmpty()) return dailyFoodKeys
@@ -137,6 +182,7 @@ object AutoReservePlanner {
 
         val foodOnly = futureItems.filter {
             it.facilityType == FacilityType.FOOD &&
+                !isBreakfastItem(it) &&
                 normalizeMealBucket(it.mealName) in foodConfig.allowedMeals
         }
         val bySlot = foodOnly.groupBy { it.jalaliDate to normalizeMealBucket(it.mealName) }
@@ -325,5 +371,88 @@ object AutoReservePlanner {
                 )
             }
         }
+    }
+
+    /**
+     * Breakfast / Daily Market items are day-based (many open days, no hour/session selection).
+     */
+    private fun planBreakfast(
+        futureItems: List<FoodItem>,
+        priorityKeys: List<String>,
+        breakfastConfig: BreakfastAutoReserveConfig,
+        initialCreditRial: Long?,
+        manuallyCancelledSlots: Set<String>,
+        outCandidates: MutableList<AutoReserveCandidate>,
+        outSkipped: MutableList<String>
+    ): Long? {
+        var workingCredit = initialCreditRial
+        val rankMap = priorityKeys.withIndex().associate { it.value to it.index }
+        val maxPriceRial = if (breakfastConfig.maxPriceToman > 0L) breakfastConfig.maxPriceToman * 10L else Long.MAX_VALUE
+        val minCreditRial = if (breakfastConfig.minRemainingCreditToman != Long.MIN_VALUE) {
+            breakfastConfig.minRemainingCreditToman * 10L
+        } else {
+            null
+        }
+        val keywords = breakfastConfig.itemKeywordPriority.map { it.trim().lowercase() }.filter { it.isNotEmpty() }
+
+        val breakfastItems = futureItems.filter { isBreakfastItem(it) }
+        val byDate = breakfastItems.groupBy { it.jalaliDate }.toSortedMap()
+
+        for ((jalaliDate, dayItems) in byDate) {
+            val dayIdx = JalaliCalendar.dayOfWeekIndexFromJalali(jalaliDate)
+            if (dayIdx != null && dayIdx !in breakfastConfig.allowedDayIndices) continue
+
+            if (dayItems.any { it.isReserved }) continue
+
+            val slotKey = "${jalaliDate}|BREAKFAST"
+            if (slotKey in manuallyCancelledSlots) {
+                outSkipped.add("${JalaliCalendar.toPersianDigits(jalaliDate)} (صبحانه): به‌خاطر لغو دستی قبلی رد شد.")
+                continue
+            }
+
+            val eligible = dayItems.filter { item ->
+                val cafKey = "${item.personGroupId}_${item.cafeteriaId}"
+                val nameLower = "${item.name} ${item.mealName}".lowercase()
+                item.isEnabled &&
+                    cafKey in rankMap &&
+                    item.priceRial in 0L..maxPriceRial &&
+                    breakfastConfig.blockedKeywords.none { kw ->
+                        kw.isNotBlank() && nameLower.contains(kw.trim().lowercase())
+                    }
+            }
+            if (eligible.isEmpty()) continue
+
+            fun kwRank(item: FoodItem): Int {
+                val n = "${item.name} ${item.mealName}".lowercase()
+                val idx = keywords.indexOfFirst { kw -> n.contains(kw) }
+                return if (idx >= 0) idx else Int.MAX_VALUE
+            }
+
+            fun cafRank(item: FoodItem): Int =
+                rankMap["${item.personGroupId}_${item.cafeteriaId}"] ?: Int.MAX_VALUE
+
+            val winner = eligible.minWithOrNull(
+                compareBy<FoodItem>({ kwRank(it) }, { cafRank(it) }, { it.priceRial })
+            ) ?: continue
+
+            if (minCreditRial != null && workingCredit != null && (workingCredit - winner.priceRial) < minCreditRial) {
+                outSkipped.add(
+                    "${JalaliCalendar.toPersianDigits(jalaliDate)} (صبحانه): به‌دلیل قفل حداقل اعتبار رزرو نشد."
+                )
+                continue
+            }
+
+            if (workingCredit != null) {
+                workingCredit -= winner.priceRial
+            }
+            outCandidates.add(
+                AutoReserveCandidate(
+                    item = winner,
+                    reasonFa = "صبحانه در ${winner.cafeteriaName} (${winner.name})",
+                    ruleKind = "BREAKFAST"
+                )
+            )
+        }
+        return workingCredit
     }
 }

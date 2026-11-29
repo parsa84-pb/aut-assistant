@@ -9,9 +9,16 @@ enum class AppThemeMode(val labelFa: String) {
 enum class AppThemePalette(val labelFa: String, val previewColorHex: Long) {
     EMERALD("سبز امیرکبیر", 0xFF0F6B57),
     BLUE("آبی کلاسیک", 0xFF1565C0),
-    PURPLE("بنفش مدرن", 0xFF6A1B9A),
-    AMBER("نارنجی گرم", 0xFFC75B00),
-    CRIMSON("زرشکی", 0xFFB71C1C)
+    INDIGO("نیلی دانشگاهی", 0xFF3949AB),
+    CYAN("فیروزه‌ای اقیانوس", 0xFF00838F),
+    PURPLE("بنفش رویال", 0xFF6809A2),
+    MAGENTA("رز ارغوانی", 0xFFAD1457),
+    CRIMSON("زرشکی", 0xFFB71C1C),
+    CORAL("مرجانی گرم", 0xFFD84315),
+    AMBER("نارنجی طلایی", 0xFFC75B00),
+    OLIVE("زیتونی جنگلی", 0xFF558B2F),
+    GOLD("طلایی کهربایی", 0xFF9E7700),
+    SLATE("نوک‌مدادی مدرن", 0xFF455A64)
 }
 
 enum class Gender(val labelFa: String) {
@@ -223,20 +230,57 @@ data class SportAutoReserveConfig(
     val rules: List<SportAutoReserveRule> = emptyList()
 )
 
+data class BreakfastAutoReserveConfig(
+    val mode: AutoReserveMode = AutoReserveMode.OFF,
+    val allowedDayIndices: Set<Int> = setOf(0, 1, 2, 3, 4), // 0=شنبه .. 6=جمعه
+    val cafeteriaPriorityKeys: List<String> = emptyList(),
+    val itemKeywordPriority: List<String> = emptyList(),
+    val blockedKeywords: List<String> = emptyList(),
+    val maxPriceToman: Long = 100_000L,
+    val minRemainingCreditToman: Long = 0L
+)
+
+data class AutoCheckWindow(
+    val id: String,
+    val dayIndex: Int,        // 0=شنبه .. 6=جمعه
+    val startHour: Int,       // 0..23
+    val startMinute: Int = 0, // 0..59
+    val endHour: Int,         // 0..23
+    val endMinute: Int = 0,   // 0..59
+    val enabled: Boolean = true
+) {
+    companion object {
+        const val MIN_CHECK_INTERVAL_MINUTES = 15
+
+        fun defaultWindows(): List<AutoCheckWindow> = listOf(
+            AutoCheckWindow(
+                id = "default_wed",
+                dayIndex = 4, // چهارشنبه
+                startHour = 10,
+                startMinute = 0,
+                endHour = 20,
+                endMinute = 0,
+                enabled = true
+            )
+        )
+    }
+}
+
 data class AutoReserveCandidate(
     val item: FoodItem,
     val reasonFa: String,
-    val ruleKind: String, // "FOOD" or "SPORT"
+    val ruleKind: String, // "FOOD", "BREAKFAST", or "SPORT"
     val ruleId: String = ""
 )
 
 data class AutoReservePlanResult(
     val foodCandidates: List<AutoReserveCandidate> = emptyList(),
     val sportCandidates: List<AutoReserveCandidate> = emptyList(),
+    val breakfastCandidates: List<AutoReserveCandidate> = emptyList(),
     val skippedNotes: List<String> = emptyList()
 ) {
     val allCandidates: List<AutoReserveCandidate>
-        get() = foodCandidates + sportCandidates
+        get() = foodCandidates + breakfastCandidates + sportCandidates
 }
 
 data class AutoReserveExecutionReport(

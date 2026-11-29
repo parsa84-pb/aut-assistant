@@ -148,8 +148,10 @@ fun AutFoodAppRoot(
                                     state = state,
                                     onRunWednesdayCheckNow = controller::runWednesdayCheckNow,
                                     onSelectWednesdayInterval = controller::setWednesdayCheckInterval,
+                                    onUpdateAutoCheckWindows = controller::updateAutoCheckWindows,
                                     onUpdateFoodAutoConfig = controller::updateFoodAutoConfig,
                                     onUpdateSportAutoConfig = controller::updateSportAutoConfig,
+                                    onUpdateBreakfastAutoConfig = controller::updateBreakfastAutoConfig,
                                     onExecutePlannedCandidates = controller::executePlannedCandidates,
                                     onClearManualCancellations = controller::clearManualCancellations
                                 )

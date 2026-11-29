@@ -5,8 +5,10 @@ import ir.aut.foodnotifier.data.local.PlatformTarget
 import ir.aut.foodnotifier.data.local.PreferencesStore
 import ir.aut.foodnotifier.data.model.AppThemeMode
 import ir.aut.foodnotifier.data.model.AppThemePalette
+import ir.aut.foodnotifier.data.model.AutoCheckWindow
 import ir.aut.foodnotifier.data.model.AutoReserveCandidate
 import ir.aut.foodnotifier.data.model.AutoReservePlanResult
+import ir.aut.foodnotifier.data.model.BreakfastAutoReserveConfig
 import ir.aut.foodnotifier.data.model.Cafeteria
 import ir.aut.foodnotifier.data.model.CafeteriaSummary
 import ir.aut.foodnotifier.data.model.CourseDeadline
@@ -75,8 +77,10 @@ data class MainUiState(
     val lastWednesdayCheckEpochMillis: Long = 0L,
     val lastWednesdayStatusText: String = "",
     val wednesdayCheckIntervalMinutes: Int = 30,
+    val autoCheckWindows: List<AutoCheckWindow> = AutoCheckWindow.defaultWindows(),
     val foodAutoConfig: FoodAutoReserveConfig = FoodAutoReserveConfig(),
     val sportAutoConfig: SportAutoReserveConfig = SportAutoReserveConfig(),
+    val breakfastAutoConfig: BreakfastAutoReserveConfig = BreakfastAutoReserveConfig(),
     val isDormAccount: Boolean = false,
     val manualCancelledCount: Int = 0,
     val lastAutoReserveReportText: String = "",
@@ -87,7 +91,7 @@ data class MainUiState(
 )
 
 data class UpdateUiState(
-    val currentVersion: String = "3.1.2",
+    val currentVersion: String = "3.2.0",
     val availableRelease: AppReleaseInfo? = null,
     val isChecking: Boolean = false,
     val isDownloadingUpdate: Boolean = false,
@@ -145,6 +149,8 @@ class AutFoodController(
         }
         val foodAutoCfg = prefs.foodAutoReserveConfig
         val sportAutoCfg = prefs.sportAutoReserveConfig
+        val breakfastAutoCfg = prefs.breakfastAutoReserveConfig
+        val checkWindows = prefs.autoCheckWindows
         val creditRial = JalaliCalendar.parseSignedRial(prefs.userCredit)
         val cancelledSlots = prefs.manualCancelledSlots
         val activePlan = AutoReservePlanner.plan(
@@ -155,7 +161,8 @@ class AutFoodController(
             sportConfig = sportAutoCfg,
             currentCreditRial = creditRial,
             manuallyCancelledSlots = cancelledSlots,
-            ignoreModeOffForPreview = false
+            ignoreModeOffForPreview = false,
+            breakfastConfig = breakfastAutoCfg
         )
         val dryRunPlan = AutoReservePlanner.plan(
             allItems = foods,
@@ -165,7 +172,8 @@ class AutFoodController(
             sportConfig = sportAutoCfg,
             currentCreditRial = creditRial,
             manuallyCancelledSlots = cancelledSlots,
-            ignoreModeOffForPreview = true
+            ignoreModeOffForPreview = true,
+            breakfastConfig = breakfastAutoCfg
         )
         val isDorm = cafeterias.any {
             it.personGroupId == 28 ||
@@ -207,8 +215,10 @@ class AutFoodController(
             lastWednesdayCheckEpochMillis = prefs.lastWednesdayCheckEpochMillis,
             lastWednesdayStatusText = prefs.lastWednesdayStatusText,
             wednesdayCheckIntervalMinutes = prefs.wednesdayCheckIntervalMinutes,
+            autoCheckWindows = checkWindows,
             foodAutoConfig = foodAutoCfg,
             sportAutoConfig = sportAutoCfg,
+            breakfastAutoConfig = breakfastAutoCfg,
             isDormAccount = isDorm,
             manualCancelledCount = cancelledSlots.size,
             lastAutoReserveReportText = prefs.lastAutoReserveReportText,
@@ -571,7 +581,13 @@ class AutFoodController(
     }
 
     fun setWednesdayCheckInterval(minutes: Int) {
-        prefs.wednesdayCheckIntervalMinutes = minutes
+        prefs.wednesdayCheckIntervalMinutes = minutes.coerceAtLeast(AutoCheckWindow.MIN_CHECK_INTERVAL_MINUTES)
+        platform.rescheduleAlarms()
+        bumpSettings()
+    }
+
+    fun updateAutoCheckWindows(windows: List<AutoCheckWindow>) {
+        prefs.autoCheckWindows = windows
         platform.rescheduleAlarms()
         bumpSettings()
     }
@@ -583,6 +599,11 @@ class AutFoodController(
 
     fun updateSportAutoConfig(config: SportAutoReserveConfig) {
         prefs.sportAutoReserveConfig = config
+        bumpSettings()
+    }
+
+    fun updateBreakfastAutoConfig(config: BreakfastAutoReserveConfig) {
+        prefs.breakfastAutoReserveConfig = config
         bumpSettings()
     }
 

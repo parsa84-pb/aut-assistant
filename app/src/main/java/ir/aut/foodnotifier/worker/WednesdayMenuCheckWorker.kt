@@ -29,11 +29,12 @@ class WednesdayMenuCheckWorker(
 
         val outcome = outcomeResult.getOrNull()
         if (outcome == null) {
-            // Network or transient error: keep Wednesday cadence alive
+            // Network or transient error: keep polling cadence alive
             Schedulers.scheduleNextWednesdayAlarm(
                 context = applicationContext,
                 isCurrentCycleCompleted = false,
                 now = ZonedDateTime.now(),
+                windows = prefs.autoCheckWindows,
                 intervalMinutes = prefs.wednesdayCheckIntervalMinutes
             )
             return Result.success()
@@ -74,6 +75,7 @@ class WednesdayMenuCheckWorker(
             context = applicationContext,
             isCurrentCycleCompleted = outcome.allPublished,
             now = ZonedDateTime.now(),
+            windows = prefs.autoCheckWindows,
             intervalMinutes = prefs.wednesdayCheckIntervalMinutes
         )
         return Result.success()

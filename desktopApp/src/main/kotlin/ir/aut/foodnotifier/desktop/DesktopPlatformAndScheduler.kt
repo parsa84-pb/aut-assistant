@@ -84,9 +84,10 @@ class DesktopBackgroundScheduler(
 
                 if (prefs.wednesdayWatcherEnabled && nowMs >= nextWednesdayTriggerAt) {
                     val completed = runWednesdayCheck()
-                    nextWednesdayTriggerAt = ScheduleTiming.computeNextWednesdayTriggerMillis(
-                        ZonedDateTime.now(),
+                    nextWednesdayTriggerAt = ScheduleTiming.computeNextPollingTriggerMillis(
+                        now = ZonedDateTime.now(),
                         isCurrentCycleCompleted = completed,
+                        windows = prefs.autoCheckWindows,
                         intervalMinutes = prefs.wednesdayCheckIntervalMinutes
                     )
                 }
@@ -109,9 +110,10 @@ class DesktopBackgroundScheduler(
         } else Long.MAX_VALUE
 
         nextWednesdayTriggerAt = if (prefs.wednesdayWatcherEnabled) {
-            ScheduleTiming.computeNextWednesdayTriggerMillis(
-                now,
+            ScheduleTiming.computeNextPollingTriggerMillis(
+                now = now,
                 isCurrentCycleCompleted = false,
+                windows = prefs.autoCheckWindows,
                 intervalMinutes = prefs.wednesdayCheckIntervalMinutes
             )
         } else Long.MAX_VALUE
@@ -184,8 +186,8 @@ class DesktopPlatformBridge(
 ) : PlatformBridge {
 
     override val buildInfo = AppBuildInfo(
-        versionName = "3.1.2",
-        versionCode = 13,
+        versionName = "3.2.0",
+        versionCode = 14,
         platformTarget = detectDesktopPlatform()
     )
 

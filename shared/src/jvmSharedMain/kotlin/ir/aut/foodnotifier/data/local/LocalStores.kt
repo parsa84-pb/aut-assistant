@@ -2,8 +2,10 @@ package ir.aut.foodnotifier.data.local
 
 import ir.aut.foodnotifier.data.model.AppThemeMode
 import ir.aut.foodnotifier.data.model.AppThemePalette
+import ir.aut.foodnotifier.data.model.AutoCheckWindow
 import ir.aut.foodnotifier.data.model.AutoReserveCandidate
 import ir.aut.foodnotifier.data.model.AutoReserveExecutionReport
+import ir.aut.foodnotifier.data.model.BreakfastAutoReserveConfig
 import ir.aut.foodnotifier.data.model.Cafeteria
 import ir.aut.foodnotifier.data.model.CafeteriaSummary
 import ir.aut.foodnotifier.data.model.CourseDeadline
@@ -42,6 +44,7 @@ interface PreferencesStore {
     var dailyNotificationMinute: Int
     var wednesdayWatcherEnabled: Boolean
     var wednesdayCheckIntervalMinutes: Int
+    var autoCheckWindows: List<AutoCheckWindow>
     var themeMode: AppThemeMode
     var themePalette: AppThemePalette
     var coursesSyncEnabled: Boolean
@@ -55,6 +58,7 @@ interface PreferencesStore {
     var manualCancelledSlots: Set<String>
     var foodAutoReserveConfig: FoodAutoReserveConfig
     var sportAutoReserveConfig: SportAutoReserveConfig
+    var breakfastAutoReserveConfig: BreakfastAutoReserveConfig
     var pendingOneTapUniqueKeys: List<String>
 
     fun hasCredentials(): Boolean

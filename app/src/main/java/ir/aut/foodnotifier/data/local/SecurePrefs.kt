@@ -181,8 +181,14 @@ class SecurePrefs(context: Context) : PreferencesStore {
     }
 
     override var wednesdayCheckIntervalMinutes: Int
-        get() = prefs.getInt(KEY_WED_INTERVAL_MINUTES, 30).coerceIn(10, 60)
-        set(value) = prefs.edit().putInt(KEY_WED_INTERVAL_MINUTES, value.coerceIn(10, 60)).apply()
+        get() = prefs.getInt(KEY_WED_INTERVAL_MINUTES, 30).coerceIn(15, 120)
+        set(value) = prefs.edit().putInt(KEY_WED_INTERVAL_MINUTES, value.coerceIn(15, 120)).apply()
+
+    override var autoCheckWindows: List<ir.aut.foodnotifier.data.model.AutoCheckWindow>
+        get() = ConfigCodec.decodeAutoCheckWindows(prefs.getString(KEY_AUTO_CHECK_WINDOWS, null))
+        set(value) {
+            prefs.edit().putString(KEY_AUTO_CHECK_WINDOWS, ConfigCodec.encodeAutoCheckWindows(value)).apply()
+        }
 
     override var lastSeenChangelogVersionCode: Int
         get() = prefs.getInt(KEY_LAST_SEEN_CHANGELOG_CODE, 0)
@@ -330,6 +336,12 @@ class SecurePrefs(context: Context) : PreferencesStore {
             prefs.edit().putString(KEY_SPORT_AUTO_CONFIG, obj.toString()).apply()
         }
 
+    override var breakfastAutoReserveConfig: ir.aut.foodnotifier.data.model.BreakfastAutoReserveConfig
+        get() = ConfigCodec.decodeBreakfastConfig(prefs.getString(KEY_BREAKFAST_AUTO_CONFIG, null))
+        set(value) {
+            prefs.edit().putString(KEY_BREAKFAST_AUTO_CONFIG, ConfigCodec.encodeBreakfastConfig(value)).apply()
+        }
+
     override var pendingOneTapUniqueKeys: List<String>
         get() {
             val raw = prefs.getString(KEY_PENDING_ONE_TAP_KEYS, null) ?: return emptyList()
@@ -385,6 +397,8 @@ class SecurePrefs(context: Context) : PreferencesStore {
         private const val KEY_MANUAL_CANCELLED_SLOTS = "manual_cancelled_slots"
         private const val KEY_FOOD_AUTO_CONFIG = "food_auto_reserve_config"
         private const val KEY_SPORT_AUTO_CONFIG = "sport_auto_reserve_config"
+        private const val KEY_BREAKFAST_AUTO_CONFIG = "breakfast_auto_reserve_config"
+        private const val KEY_AUTO_CHECK_WINDOWS = "auto_check_windows"
         private const val KEY_PENDING_ONE_TAP_KEYS = "pending_one_tap_keys"
     }
 }

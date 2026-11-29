@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.Intent
 import android.os.Build
 import ir.aut.foodnotifier.data.local.SecurePrefs
+import ir.aut.foodnotifier.data.model.AutoCheckWindow
 import ir.aut.foodnotifier.util.ScheduleTiming
 import java.time.ZonedDateTime
 
@@ -33,6 +34,7 @@ object Schedulers {
             scheduleNextWednesdayAlarm(
                 context = context,
                 isCurrentCycleCompleted = false,
+                windows = prefs.autoCheckWindows,
                 intervalMinutes = prefs.wednesdayCheckIntervalMinutes
             )
         } else {
@@ -49,9 +51,10 @@ object Schedulers {
         context: Context,
         isCurrentCycleCompleted: Boolean,
         now: ZonedDateTime = ZonedDateTime.now(),
+        windows: List<AutoCheckWindow> = AutoCheckWindow.defaultWindows(),
         intervalMinutes: Int = 30
     ) {
-        val triggerAtMillis = computeNextWednesdayTriggerMillis(now, isCurrentCycleCompleted, intervalMinutes)
+        val triggerAtMillis = computeNextPollingTriggerMillis(now, isCurrentCycleCompleted, windows, intervalMinutes)
         setAlarm(context, ACTION_WEDNESDAY_CHECK, WEDNESDAY_REQUEST_CODE, triggerAtMillis)
     }
 
@@ -65,6 +68,13 @@ object Schedulers {
         hour: Int,
         minute: Int
     ): Long = ScheduleTiming.computeNextDailyTriggerMillis(now, hour, minute)
+
+    fun computeNextPollingTriggerMillis(
+        now: ZonedDateTime,
+        isCurrentCycleCompleted: Boolean,
+        windows: List<AutoCheckWindow> = AutoCheckWindow.defaultWindows(),
+        intervalMinutes: Int = 30
+    ): Long = ScheduleTiming.computeNextPollingTriggerMillis(now, isCurrentCycleCompleted, windows, intervalMinutes)
 
     fun computeNextWednesdayTriggerMillis(
         now: ZonedDateTime,

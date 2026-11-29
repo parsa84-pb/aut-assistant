@@ -31,9 +31,9 @@
 - **بخش مستقل «لیست باشگاه / استخر»:**
   - حالت اجرای جداگانه (`خاموش` / `یک‌لمس` / `تمام‌خودکار`) تا بتوانید مثلاً برای باشگاه حالت تمام‌خودکار بگذارید و غذا را روی یک‌لمس نگه دارید.
   - تعریف قوانین تکرارشونده هفتگی (مثلاً سه‌شنبه‌ها) با انتخاب **سانس‌های دقیق به ترتیب اولویت** (از روی سانس‌های شناخته‌شدهٔ برنامه یا متن دلخواه) جهت جلوگیری از تداخل با کلاس یا کار.
-- **بخش «صبحانه (خوابگاهی)»:** نمایش اختصاصی تنها برای اکانت‌های خوابگاهی به‌عنوان جایگاه آماده برای قوانین دیلی مارکت و صبحانه در نسخه آینده.
-- **پیش‌نمایش بدون ریسک (`Dry Run`) و احترام به لغو دستی:** شبیه‌سازی قوانین روی منوی موجود قبل از فعال‌سازی تمام‌خودکار + قفل خودکار وعده یا سانسی که کاربر دستی لغو کرده باشد.
-- **پایش قابل تنظیم چهارشنبه و یادآور روزانه:** بررسی خودکار چهارشنبه‌ها از ساعت **۱۰:۰۰ صبح** با بازه انتخابی **۱۰، ۱۵ یا ۳۰ دقیقه** + ارسال یادآور روزانه رزروهای امروز در ساعت دلخواه.
+- **بخش «صبحانه (خوابگاهی)»:** فعال به‌صورت کامل و اختصاصی برای اکانت‌های خوابگاهی (دیلی مارکت و صبحانه خوابگاه)؛ پشتیبانی از انتخاب **روزهای هفته دلخواه** برای کل روزهای باز (بدون نیاز به انتخاب ساعت یا سانس) همراه با اولویت سلف/کلمه کلیدی، خط قرمز، سقف قیمت و قفل اعتبار.
+- **پیش‌نمایش بدون ریسک (`Dry Run`) و احترام به لغو دستی:** شبیه‌سازی قوانین روی منوی موجود قبل از فعال‌سازی تمام‌خودکار + قفل خودکار وعده، صبحانه یا سانسی که کاربر دستی لغو کرده باشد.
+- **زمان‌بندی دلخواه پایش و یادآور روزانه:** قابلیت تعریف **بازه‌های روز و ساعت دلخواه** (مثلاً سه‌شنبه‌ها ۱۰ تا ۱۲ و چهارشنبه‌ها ۱۱ تا ۱۷) با بازه انتخابی **۱۵، ۲۰، ۳۰، ۴۵ یا ۶۰ دقیقه** (با کف ایمنی ۱۵ دقیقه) + یادآور روزانه رزروها.
 
 ### ۳. سامانه درس‌افزار / کورسز (`courses.aut.ac.ir`) — کاملاً Read-Only
 - **همگام‌سازی ددلاین‌های تقویم کورسز:** دریافت رویدادهای `upcoming` و `month` به همراه وضعیت تحویل تمرین‌ها (`تحویل داده شده` / `ارسال نشده`).
@@ -43,7 +43,8 @@
 ### ۴. راهنمای جامع، اطلاع‌رسانی آپدیت و شخصی‌سازی ظاهر
 - **نمایش خودکار تغییرات پس از آپدیت + «راهنمای کامل برنامه»:** در اولین اجرا پس از بروزرسانی خلاصه امکانات جدید نمایش داده می‌شود و در **تنظیمات ← راهنمای کامل** توضیح کامل تمام بخش‌ها همیشه در دسترس است.
 - **بروزرسانی چندپلتفرمی و ایمن:** بررسی خودکار آخرین ریلیز گیت‌هاب با بررسی دامنهٔ معتبر GitHub و دانلود فایل متناسب با سیستم‌عامل کاربر (`APK` اندروید، نصاب `.msi` و پورتابل `.zip` ویندوز، `.deb`/`.tar.gz` لینوکس یا `.dmg` مک).
-- **رویداد دستی و ۵ پالت رنگی:** امکان ثبت/حذف رویداد شخصی روی تقویم شمسی با حالت روشن/تیره/سیستم.
+- **رویداد دستی و ۱۲ پالت رنگی:** امکان ثبت/حذف رویداد شخصی روی تقویم شمسی با حالت روشن/تیره/سیستم و ۱۲ تم رنگی متنوع.
+- **بروزرسانی خودکار و یک‌کلیک در ویندوز + اجرای تک‌نمونه‌ای (`Single-Instance`):** دانلود مستقیم `.msi` داخل برنامه، بستن خودکار نمونه باز و ارتقای بی‌دردسر بدون ویزارد نصب مجدد؛ همراه با منوی گرافیکی راست‌چین `System Tray`.
 
 ---
 
@@ -105,7 +106,9 @@
 
 ### ✨ Key Features
 - **AUT Food, Dormitories, Supplementary Food & Sports (`food.aut.ac.ir`):** CAS SSO login, dynamic `PersonGroup` discovery (`27` non-dorm vs `28` dorm daily halls & Daily Market, `46`/`47` supplementary food, `60`..`63` pool & gym), multi-week Jalali calendar view, negative credit parsing, and interactive reserve/cancel actions.
-- **3-List Independent Auto-Reserve System (`خودکار` Tab):** Independent **Off / One-Tap Smart Notification / Full-Auto with Safety Caps** modes for **Food** (lunch/dinner, cafeteria & keyword priority, blacklist, fallback policy, price/credit caps) and **Gym / Pool** (recurring weekday rules with exact prioritized session matching), plus a dormitory-only **Breakfast** placeholder, **Dry-Run** preview, and manual-cancellation locks.
+- **3-List Independent Auto-Reserve System (`خودکار` Tab):** Independent **Off / One-Tap Smart Notification / Full-Auto with Safety Caps** modes for **Food** (lunch/dinner, cafeteria & keyword priority, blacklist, fallback policy, price/credit caps), **Gym / Pool** (recurring weekday rules with exact prioritized session matching), and **Dormitory Breakfast / Daily Market** (day-based automatic reservation across all open days without session/hour overhead), plus **Dry-Run** preview and manual-cancellation locks.
+- **Customizable Polling Windows (Min 15 Min):** Define custom day + time-range check windows (e.g., Tue 10:00–12:00 and Wed 11:00–17:00) with a hard 15-minute minimum cadence (`15/20/30/45/60` min).
+- **12 Theme Palettes & Seamless Windows Updates:** Expanded to 12 Light/Dark Material 3 color schemes; single-instance desktop lock with themed RTL Compose Tray menu; in-app Windows `.msi` updater and v1/v2/v3 APK signing.
 - **AUT Courses / Moodle Integration (`courses.aut.ac.ir`) — Strictly Read-Only:** Syncs `upcoming` + `month` deadlines, assignment submission status, and RTL/XeLaTeX PDF deadlines with day-before alerts.
 - **In-App Guide, Auto What's New & Cross-OS Updates:** Shows release highlights once after updating, provides a full expandable Persian Guide in Settings, and checks `releases/latest` (enforcing trusted GitHub URLs and picking the matching `.apk`, Windows `.msi`/`.zip`, Linux `.deb`/`.tar.gz`, or macOS `.dmg`).
 

@@ -116,6 +116,13 @@ class FoodRepository(
                     }
                 }
             }
+            val breakfastCfg = prefs.breakfastAutoReserveConfig
+            if (breakfastCfg.mode != AutoReserveMode.OFF) {
+                add(28)
+                for (key in breakfastCfg.cafeteriaPriorityKeys) {
+                    key.substringBefore('_', "").toIntOrNull()?.let { add(it) }
+                }
+            }
         }
 
         val fetchRes = client.fetchNextWeekOnly(
@@ -298,7 +305,8 @@ class FoodRepository(
             sportConfig = prefs.sportAutoReserveConfig,
             currentCreditRial = creditRial,
             manuallyCancelledSlots = prefs.manualCancelledSlots,
-            ignoreModeOffForPreview = ignoreModeOffForPreview
+            ignoreModeOffForPreview = ignoreModeOffForPreview,
+            breakfastConfig = prefs.breakfastAutoReserveConfig
         )
     }
 
@@ -358,17 +366,20 @@ class FoodRepository(
     ): Pair<AutoReserveExecutionReport?, List<AutoReserveCandidate>> {
         val foodMode = prefs.foodAutoReserveConfig.mode
         val sportMode = prefs.sportAutoReserveConfig.mode
-        if (foodMode == AutoReserveMode.OFF && sportMode == AutoReserveMode.OFF) {
+        val breakfastMode = prefs.breakfastAutoReserveConfig.mode
+        if (foodMode == AutoReserveMode.OFF && sportMode == AutoReserveMode.OFF && breakfastMode == AutoReserveMode.OFF) {
             return null to emptyList()
         }
 
         val plan = buildAutoReservePlan(ignoreModeOffForPreview = false)
         val fullAutoBatch = buildList {
             if (foodMode == AutoReserveMode.FULL_AUTO) addAll(plan.foodCandidates)
+            if (breakfastMode == AutoReserveMode.FULL_AUTO) addAll(plan.breakfastCandidates)
             if (sportMode == AutoReserveMode.FULL_AUTO) addAll(plan.sportCandidates)
         }
         val oneTapBatch = buildList {
             if (includeOneTapInCheck && foodMode == AutoReserveMode.ONE_TAP) addAll(plan.foodCandidates)
+            if (includeOneTapInCheck && breakfastMode == AutoReserveMode.ONE_TAP) addAll(plan.breakfastCandidates)
             if (includeOneTapInCheck && sportMode == AutoReserveMode.ONE_TAP) addAll(plan.sportCandidates)
         }
 
@@ -392,7 +403,11 @@ class FoodRepository(
             AutoReserveCandidate(
                 item = item,
                 reasonFa = "رزرو یک‌لمس هوشمند",
-                ruleKind = if (item.facilityType == FacilityType.FOOD) "FOOD" else "SPORT"
+                ruleKind = when {
+                    item.facilityType != FacilityType.FOOD -> "SPORT"
+                    AutoReservePlanner.isBreakfastItem(item) -> "BREAKFAST"
+                    else -> "FOOD"
+                }
             )
         }
         val report = executeAutoReserveCandidates(candidates)

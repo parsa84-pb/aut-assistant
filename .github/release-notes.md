@@ -1,20 +1,26 @@
-### تغییرات نسخه ۳.۱.۲ (`v3.1.2`)
+### تغییرات نسخه ۳.۲.۰ (`v3.2.0`)
 
-- **آپدیت یک‌پارچه و بی‌دردسر در ویندوز (خداحافظ نصب مجدد و تداخل فایل!):**
-  - افزودن **آپدیتر درون‌برنامه‌ای ویندوز:** با زدن دکمه «دانلود و آپدیت خودکار» داخل برنامه، نصاب `.msi` مستقیم با نمایش پیشرفت دانلود شده، برنامهٔ در حال اجرا در پس‌زمینه تمیز بسته می‌شود، ارتقا با `msiexec /passive /norestart` به‌صورت خودکار انجام شده و نسخه جدید فوراً اجرا می‌گردد.
-  - حذف صفحه انتخاب پوشه (`dirChooser = false`) از فایل نصاب `.msi` تا هنگام اجرای دستی هم مستقیم ارتقای مسیر استاندارد (`%LOCALAPPDATA%\AUT-Assistant`) انجام شود.
-- **بهبود سازگاری امضای اندروید (Android 17):**
-  - فعال‌سازی کامل هر سه طرح امضای **APK Signature Scheme v1 / v2 / v3** در بیلد ریلیز اندروید در کنار پشتیبانی کامل از ترازبندی صفحات ۱۶ کیلوبایتی (`16 KB page alignment`).
+- **فعال‌سازی کامل «رزرو خودکار صبحانه / دیلی مارکت» (ویژه خوابگاهی‌ها):**
+  - بخش سوم تب `خودکار` (`صبحانه (خوابگاهی)`) با سه حالت **خاموش / یک‌لمس هوشمند / تمام‌خودکار با قفل ایمنی** فعال شد.
+  - متناسب با ساختار سامانه دانشگاه، به‌صورت **روزمحور** (انتخاب آزاد روزهای هفته برای کل روزهای باز، بدون نیاز به انتخاب ساعت یا سانس) همراه با اولویت سلف‌های صبحانه، کلمات کلیدی/ممنوعه اختیاری، سقف قیمت و حداقل اعتبار باقی‌مانده کار می‌کند و به لغو دستی هر روز (`|BREAKFAST`) احترام می‌گذارد.
+- **زمان‌بندی دلخواه و انعطاف‌پذیر پایش خودکار (حداقل ۱۵ دقیقه فاصله):**
+  - به جای محدود ماندن به چهارشنبه‌ها از ساعت ۱۰ صبح، اکنون می‌توانید هر تعداد **بازهٔ روز و ساعت دلخواه** اضافه کنید (مثلاً سه‌شنبه‌ها از ۱۰:۰۰ تا ۱۲:۰۰ و چهارشنبه‌ها از ۱۱:۰۰ تا ۱۷:۰۰) و تک‌تک آن‌ها را روشن یا خاموش نگه دارید.
+  - فاصله بررسی در طول بازه‌های فعال از **۱۵ دقیقه تا ۶۰ دقیقه** (`۱۵ / ۲۰ / ۳۰ / ۴۵ / ۶۰` دقیقه) قابل انتخاب است و جهت جلوگیری از فشار به سرور دانشگاه، امکان ثبت فاصلهٔ کمتر از یک ربع حذف و قفل شده است.
+- **گسترش رنگ‌ها و تم‌های برنامه به ۱۲ پالت:**
+  - افزودن ۷ پالت رنگ جدید (نیلی دانشگاهی، فیروزه‌ای اقیانوس، بنفش رویال، رز ارغوانی، مرجانی گرم، زیتونی جنگلی، طلایی کهربایی و نوک‌مدادی مدرن در کنار تم‌های قبلی) با پشتیبانی کامل از حالت روشن و تاریک و چیدمان یک‌جا (`FlowRow`) در تنظیمات.
+- **بروزرسانی راهنمای درون‌برنامه‌ای و مستندات** مطابق امکانات نسخه جدید.
 
 ---
 
-### What's New in v3.1.2
+### What's New in v3.2.0
 
-- **Seamless In-Place Windows `.msi` Updater (No Reinstall Wizard):**
-  - Added an in-app Windows `.msi` updater inside `UpdateAvailableDialog` that downloads the release `.msi` directly with live progress, gracefully shuts down the running tray instance, triggers an unattended upgrade (`msiexec /passive /norestart`), and relaunches the updated app.
-  - Removed `--win-dir-chooser` (`dirChooser = false`) so manual `.msi` upgrades directly replace the existing per-user installation cleanly without creating conflicting directories.
-- **Android Signing Compatibility (v1 + v2 + v3):**
-  - Explicitly enabled `enableV1Signing`, `enableV2Signing`, and `enableV3Signing` alongside 16 KB page-size alignment for broader Android 17 / One UI device compatibility.
+- **Dormitory Breakfast / Daily Market Auto-Reserve Enabled:**
+  - Activated the 3rd auto-reserve section exclusively for dormitory accounts with day-based multi-day selection (no session/hour selection required), price/credit safety caps, One-Tap/Full-Auto/Dry-Run support, and per-day manual cancellation locks (`|BREAKFAST`).
+- **Customizable Multi-Window Polling Scheduler (Strict 15-Minute Minimum):**
+  - Users can now add/toggle custom weekday + time-range check windows (e.g. Tuesdays 10:00–12:00 and Wednesdays 11:00–17:00) with selectable `15 / 20 / 30 / 45 / 60` minute intervals (hard-clamped at >= 15 minutes).
+- **Expanded Theme Collection (12 Palettes):**
+  - Expanded Material 3 Light/Dark themes from 5 to 12 curated palettes arranged cleanly in Settings (`FlowRow`).
+- **Updated In-App Guide, README, and Technical Report.**
 
 ---
 *ساخته‌شده با Vibe Coding توسط **Gemini 4 Hydrogen** در **Antigravity** — خوشحال می‌شوم ایده‌ها و باگ‌ها را از طریق دایرکت تلگرام یا Issue به اشتراک بگذارید!*

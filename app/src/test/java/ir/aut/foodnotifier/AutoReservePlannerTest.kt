@@ -2,6 +2,7 @@ package ir.aut.foodnotifier
 
 import ir.aut.foodnotifier.data.model.AutoFallbackPolicy
 import ir.aut.foodnotifier.data.model.AutoReserveMode
+import ir.aut.foodnotifier.data.model.BreakfastAutoReserveConfig
 import ir.aut.foodnotifier.data.model.Cafeteria
 import ir.aut.foodnotifier.data.model.FacilityType
 import ir.aut.foodnotifier.data.model.FoodAutoReserveConfig
@@ -156,5 +157,44 @@ class AutoReservePlannerTest {
         val picked = plan.sportCandidates.first()
         assertEquals("1405/09/10", picked.item.jalaliDate)
         assertEquals("سانس 17:00 - 19:00", picked.item.mealName) // 15-17 disabled, 13-15 conflicts with class, picks 17-19
+    }
+
+    @Test
+    fun breakfastPlanning_selectsMultipleOpenDaysWithoutHourRestrictionAndRespectsManualCancel() {
+        val cafs = listOf(
+            Cafeteria(id = 1, name = "سلف برادران", personGroupId = 27, facilityType = FacilityType.FOOD),
+            Cafeteria(id = 35, name = "فروشگاه صبحانه - دیلی مارکت", personGroupId = 28, facilityType = FacilityType.FOOD)
+        )
+        // 1405/09/07 Saturday(0), 1405/09/08 Sunday(1), 1405/09/09 Monday(2), 1405/09/10 Tuesday(3)
+        val items = listOf(
+            makeItem("1405/09/07", "شنبه", "صبحانه", 35, "فروشگاه صبحانه - دیلی مارکت", personGroupId = 28, foodId = 101, name = "بسته صبحانه", priceRial = 120_000L),
+            makeItem("1405/09/08", "یکشنبه", "صبحانه", 35, "فروشگاه صبحانه - دیلی مارکت", personGroupId = 28, foodId = 102, name = "بسته صبحانه", priceRial = 120_000L),
+            makeItem("1405/09/09", "دوشنبه", "صبحانه", 35, "فروشگاه صبحانه - دیلی مارکت", personGroupId = 28, foodId = 103, name = "بسته صبحانه", priceRial = 120_000L),
+            makeItem("1405/09/10", "سه‌شنبه", "صبحانه", 35, "فروشگاه صبحانه - دیلی مارکت", personGroupId = 28, foodId = 104, name = "بسته صبحانه", priceRial = 120_000L),
+            makeItem("1405/09/09", "دوشنبه", "ناهار", 1, "سلف برادران", personGroupId = 27, foodId = 105, name = "چلوکباب", priceRial = 200_000L)
+        )
+
+        val breakfastConfig = BreakfastAutoReserveConfig(
+            mode = AutoReserveMode.FULL_AUTO,
+            allowedDayIndices = setOf(0, 1, 2, 3),
+            maxPriceToman = 50_000L,
+            minRemainingCreditToman = Long.MIN_VALUE
+        )
+
+        val plan = AutoReservePlanner.plan(
+            allItems = items,
+            cafeterias = cafs,
+            todayJalali = "1405/09/07",
+            foodConfig = FoodAutoReserveConfig(mode = AutoReserveMode.OFF),
+            sportConfig = SportAutoReserveConfig(),
+            breakfastConfig = breakfastConfig,
+            currentCreditRial = 1_000_000L,
+            manuallyCancelledSlots = setOf("1405/09/08|BREAKFAST")
+        )
+
+        // Should pick Saturday(07), Monday(09), Tuesday(10) and skip Sunday(08) because of manual cancellation
+        assertEquals(3, plan.breakfastCandidates.size)
+        assertEquals(listOf("1405/09/07", "1405/09/09", "1405/09/10"), plan.breakfastCandidates.map { it.item.jalaliDate })
+        assertTrue(plan.foodCandidates.isEmpty())
     }
 }

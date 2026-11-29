@@ -1,5 +1,6 @@
 package ir.aut.foodnotifier.desktop
 
+import ir.aut.foodnotifier.data.local.ConfigCodec
 import ir.aut.foodnotifier.data.local.PreferencesStore
 import ir.aut.foodnotifier.data.model.AppThemeMode
 import ir.aut.foodnotifier.data.model.AppThemePalette
@@ -104,8 +105,14 @@ class DesktopPreferencesStore(
         set(value) = putBoolean(KEY_WED_ENABLED, value)
 
     override var wednesdayCheckIntervalMinutes: Int
-        get() = synchronized(lock) { root.optInt(KEY_WED_INTERVAL_MINUTES, 30).coerceIn(10, 60) }
-        set(value) = putInt(KEY_WED_INTERVAL_MINUTES, value.coerceIn(10, 60))
+        get() = synchronized(lock) { root.optInt(KEY_WED_INTERVAL_MINUTES, 30).coerceIn(15, 120) }
+        set(value) = putInt(KEY_WED_INTERVAL_MINUTES, value.coerceIn(15, 120))
+
+    override var autoCheckWindows: List<ir.aut.foodnotifier.data.model.AutoCheckWindow>
+        get() = synchronized(lock) {
+            ConfigCodec.decodeAutoCheckWindows(root.optString(KEY_AUTO_CHECK_WINDOWS, ""))
+        }
+        set(value) = putString(KEY_AUTO_CHECK_WINDOWS, ConfigCodec.encodeAutoCheckWindows(value))
 
     override var themeMode: AppThemeMode
         get() = synchronized(lock) {
@@ -291,6 +298,12 @@ class DesktopPreferencesStore(
             root.put(KEY_SPORT_AUTO_CONFIG, obj)
             savePrefs()
         }
+
+    override var breakfastAutoReserveConfig: ir.aut.foodnotifier.data.model.BreakfastAutoReserveConfig
+        get() = synchronized(lock) {
+            ConfigCodec.decodeBreakfastConfig(root.optString(KEY_BREAKFAST_AUTO_CONFIG, ""))
+        }
+        set(value) = putString(KEY_BREAKFAST_AUTO_CONFIG, ConfigCodec.encodeBreakfastConfig(value))
 
     override var pendingOneTapUniqueKeys: List<String>
         get() = synchronized(lock) {
@@ -513,6 +526,8 @@ class DesktopPreferencesStore(
         private const val KEY_MANUAL_CANCELLED_SLOTS = "manual_cancelled_slots"
         private const val KEY_FOOD_AUTO_CONFIG = "food_auto_reserve_config"
         private const val KEY_SPORT_AUTO_CONFIG = "sport_auto_reserve_config"
+        private const val KEY_BREAKFAST_AUTO_CONFIG = "breakfast_auto_reserve_config"
+        private const val KEY_AUTO_CHECK_WINDOWS = "auto_check_windows"
         private const val KEY_PENDING_ONE_TAP_KEYS = "pending_one_tap_keys"
     }
 }
