@@ -87,9 +87,10 @@ data class MainUiState(
 )
 
 data class UpdateUiState(
-    val currentVersion: String = "3.0.0",
+    val currentVersion: String = "3.1.2",
     val availableRelease: AppReleaseInfo? = null,
     val isChecking: Boolean = false,
+    val isDownloadingUpdate: Boolean = false,
     val statusMessage: String? = null,
     val errorMessage: String? = null
 )
@@ -749,6 +750,40 @@ class AutFoodController(
                         } else {
                             null
                         }
+                    )
+                }
+            )
+        }
+    }
+
+    fun startPlatformUpdate() {
+        val release = _updateState.value.availableRelease ?: return
+        if (_updateState.value.isDownloadingUpdate) return
+        if (!platform.supportsInAppUpdate) {
+            downloadUpdateInBrowser()
+            return
+        }
+        scope.launch {
+            _updateState.value = _updateState.value.copy(
+                isDownloadingUpdate = true,
+                errorMessage = null,
+                statusMessage = "در حال آماده‌سازی بروزرسانی..."
+            )
+            val result = platform.downloadAndInstallUpdate(release) { progressMsg ->
+                _updateState.value = _updateState.value.copy(statusMessage = progressMsg)
+            }
+            result.fold(
+                onSuccess = {
+                    _updateState.value = _updateState.value.copy(
+                        isDownloadingUpdate = false,
+                        statusMessage = "نصاب بروزرسانی اجرا شد؛ برنامه در حال ارتقا و راه‌اندازی مجدد است..."
+                    )
+                },
+                onFailure = { err ->
+                    _updateState.value = _updateState.value.copy(
+                        isDownloadingUpdate = false,
+                        statusMessage = null,
+                        errorMessage = err.message ?: "خطا در دانلود یا اجرای بروزرسانی."
                     )
                 }
             )

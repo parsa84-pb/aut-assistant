@@ -78,6 +78,7 @@ object AppUpdateManager {
         var apkSize = 0L
         var winUrl = ""
         var winSize = 0L
+        var winHasMsi = false
         var linuxUrl = ""
         var linuxSize = 0L
         var macUrl = ""
@@ -95,7 +96,10 @@ object AppUpdateManager {
                     name.endsWith(".apk") && apkUrl.isBlank() -> {
                         apkUrl = url; apkSize = size
                     }
-                    (name.endsWith(".msi") || name.endsWith(".exe") || name.contains("windows")) && winUrl.isBlank() -> {
+                    name.endsWith(".msi") -> {
+                        winUrl = url; winSize = size; winHasMsi = true
+                    }
+                    (name.endsWith(".exe") || name.contains("windows")) && !winHasMsi && winUrl.isBlank() -> {
                         winUrl = url; winSize = size
                     }
                     (name.endsWith(".deb") || name.endsWith(".appimage") || name.contains("linux")) && linuxUrl.isBlank() -> {

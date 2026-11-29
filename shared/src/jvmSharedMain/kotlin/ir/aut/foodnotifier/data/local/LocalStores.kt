@@ -116,7 +116,12 @@ fun interface PdfTextExtractor {
 
 interface PlatformBridge {
     val buildInfo: AppBuildInfo
+    val supportsInAppUpdate: Boolean get() = false
     fun openExternalUrl(url: String)
+    suspend fun downloadAndInstallUpdate(
+        release: ir.aut.foodnotifier.data.remote.AppReleaseInfo,
+        onProgressText: (String) -> Unit
+    ): Result<Unit> = Result.failure(UnsupportedOperationException("آپدیت درون‌برنامه‌ای در این پلتفرم پشتیبانی نمی‌شود."))
     fun rescheduleAlarms()
     fun cancelAllAlarms()
     fun showDailyReservedNotification(jalaliDate: String, reservedFoods: List<FoodItem>)

@@ -25,6 +25,7 @@ import androidx.compose.material3.CenterAlignedTopAppBar
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
@@ -222,7 +223,11 @@ fun AutFoodAppRoot(
             releaseNotes = release.releaseNotes,
             sizeBytes = sizeBytes,
             platformTarget = state.platformTarget,
-            onDownload = controller::downloadUpdateInBrowser,
+            supportsInAppUpdate = controller.platform.supportsInAppUpdate,
+            isDownloading = updateState.isDownloadingUpdate,
+            statusMessage = updateState.statusMessage,
+            errorMessage = updateState.errorMessage,
+            onDownload = controller::startPlatformUpdate,
             onOpenInBrowser = controller::openUpdateInBrowser,
             onDismiss = controller::dismissUpdateDialog
         )
@@ -235,6 +240,10 @@ private fun UpdateAvailableDialog(
     releaseNotes: String,
     sizeBytes: Long,
     platformTarget: PlatformTarget,
+    supportsInAppUpdate: Boolean,
+    isDownloading: Boolean,
+    statusMessage: String?,
+    errorMessage: String?,
     onDownload: () -> Unit,
     onOpenInBrowser: () -> Unit,
     onDismiss: () -> Unit
@@ -244,7 +253,7 @@ private fun UpdateAvailableDialog(
     } else null
 
     AlertDialog(
-        onDismissRequest = onDismiss,
+        onDismissRequest = { if (!isDownloading) onDismiss() },
         title = {
             Text("نسخه جدید منتشر شد (${JalaliCalendar.toPersianDigits(releaseTag)})")
         },
@@ -260,6 +269,23 @@ private fun UpdateAvailableDialog(
                         color = MaterialTheme.colorScheme.primary
                     )
                 }
+                if (isDownloading) {
+                    LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                    if (!statusMessage.isNullOrBlank()) {
+                        Text(
+                            text = statusMessage,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                }
+                if (!errorMessage.isNullOrBlank()) {
+                    Text(
+                        text = errorMessage,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error
+                    )
+                }
                 if (releaseNotes.isNotBlank()) {
                     HorizontalDivider()
                     Text(
@@ -270,22 +296,32 @@ private fun UpdateAvailableDialog(
             }
         },
         confirmButton = {
-            Button(onClick = onDownload) {
+            Button(
+                onClick = onDownload,
+                enabled = !isDownloading
+            ) {
                 Text(
-                    if (platformTarget == PlatformTarget.ANDROID) {
-                        "دانلود فایل APK"
-                    } else {
-                        "دانلود نسخه ${platformTarget.labelFa}"
+                    when {
+                        isDownloading -> "در حال دانلود..."
+                        platformTarget == PlatformTarget.WINDOWS && supportsInAppUpdate -> "دانلود و آپدیت خودکار"
+                        platformTarget == PlatformTarget.ANDROID -> "دانلود فایل APK"
+                        else -> "دانلود نسخه ${platformTarget.labelFa}"
                     }
                 )
             }
         },
         dismissButton = {
             Column {
-                TextButton(onClick = onOpenInBrowser) {
+                TextButton(
+                    onClick = onOpenInBrowser,
+                    enabled = !isDownloading
+                ) {
                     Text("صفحه ریلیز گیت‌هاب")
                 }
-                TextButton(onClick = onDismiss) {
+                TextButton(
+                    onClick = onDismiss,
+                    enabled = !isDownloading
+                ) {
                     Text("بعداً")
                 }
             }

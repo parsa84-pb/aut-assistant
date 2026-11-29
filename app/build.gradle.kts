@@ -15,8 +15,8 @@ android {
         applicationId = "ir.aut.foodnotifier"
         minSdk = 26
         targetSdk = 35
-        versionCode = 12
-        versionName = "3.1.1"
+        versionCode = 13
+        versionName = "3.1.2"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -39,6 +39,9 @@ android {
                 storePassword = storePass
                 keyAlias = alias
                 keyPassword = keyPass
+                enableV1Signing = true
+                enableV2Signing = true
+                enableV3Signing = true
             }
         }
     }

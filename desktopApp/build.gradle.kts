@@ -14,6 +14,7 @@ dependencies {
     implementation(project(":shared"))
     implementation(compose.desktop.currentOs)
     implementation(libs.kotlinx.coroutines.swing)
+    implementation(libs.okhttp)
     implementation(libs.apache.pdfbox)
     implementation(libs.org.json)
 }
@@ -35,7 +36,7 @@ compose.desktop {
             }
             targetFormats(*formats.toTypedArray())
             packageName = "AUT-Assistant"
-            packageVersion = "3.1.1"
+            packageVersion = "3.1.2"
             description = "AUT Assistant - Food, Sports and Courses Calendar"
             vendor = "Mahbodbe"
 
@@ -45,7 +46,7 @@ compose.desktop {
                 perUserInstall = true
                 shortcut = true
                 menu = true
-                dirChooser = true
+                dirChooser = false
                 iconFile.set(project.file("src/main/resources/icons/app_icon.ico"))
             }
             linux {

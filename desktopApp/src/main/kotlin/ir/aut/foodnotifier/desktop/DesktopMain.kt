@@ -104,6 +104,7 @@ fun main() {
         val trayIconRef = remember { AtomicReference<TrayIcon?>(null) }
 
         var schedulerRef: DesktopBackgroundScheduler? by remember { mutableStateOf(null) }
+        var shutdownHandlerRef: (() -> Unit)? by remember { mutableStateOf(null) }
         val appBundle = remember {
             val prefs = DesktopPreferencesStore()
             val store = DesktopLocalStore()
@@ -122,6 +123,7 @@ fun main() {
                         }
                     }
                 },
+                requestAppShutdown = { shutdownHandlerRef?.invoke() },
                 schedulerProvider = { schedulerRef }
             )
             val scheduler = DesktopBackgroundScheduler(appScope, prefs, foodRepo, coursesRepo, bridge)
@@ -173,6 +175,10 @@ fun main() {
             }
             instanceManager.close()
             exitApplication()
+        }
+        DisposableEffect(shutdownEverything) {
+            shutdownHandlerRef = shutdownEverything
+            onDispose {}
         }
 
         DisposableEffect(Unit) {
@@ -337,6 +343,9 @@ fun main() {
                     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
                         TrayPopupMenuCard(
                             appIconPainter = appIconPainter,
+                            versionLabel = ir.aut.foodnotifier.util.JalaliCalendar.toPersianDigits(
+                                controller.platform.buildInfo.versionName
+                            ),
                             userSubtitle = state.userFullName.ifBlank { "پایش هوشمند در پس‌زمینه" },
                             onClose = { isTrayMenuOpen = false },
                             onShowWindow = bringMainWindowToFront,
@@ -360,6 +369,7 @@ fun main() {
 @Composable
 private fun TrayPopupMenuCard(
     appIconPainter: Painter,
+    versionLabel: String,
     userSubtitle: String,
     onClose: () -> Unit,
     onShowWindow: () -> Unit,
@@ -413,7 +423,7 @@ private fun TrayPopupMenuCard(
                     shape = RoundedCornerShape(6.dp)
                 ) {
                     Text(
-                        text = "۳.۱.۱",
+                        text = versionLabel,
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onPrimaryContainer,
                         modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)

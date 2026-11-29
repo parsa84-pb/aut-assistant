@@ -1,19 +1,20 @@
-### تغییرات نسخه ۳.۱.۱ (`v3.1.1`)
+### تغییرات نسخه ۳.۱.۲ (`v3.1.2`)
 
-- **اجرای تک‌نمونه‌ای (`Single-Instance`) در دسکتاپ:**
-  - افزودن قفل نشست (`~/.aut-assistant/instance.lock`)؛ از این پس هر بار برنامه را از دسکتاپ یا منوی استارت باز کنید، نمونه جدید و آیکون اضافه در `System Tray` ساخته نمی‌شود و پنجره اصلی فعال مستقیماً بالا می‌آید.
-- **منوی جدید، راست‌چین و مرتب برای `System Tray`:**
-  - جایگزینی منوی کلاسیک AWT با منوی گرافیکی **Material 3** هماهنگ با تم روشن/تیره و پالت رنگی برنامه، فونت فارسی **وزیرمتن**، آیکون اختصاصی و دکمه‌های منظم بدون کاراکتر مربع یا به‌هم‌ریختگی متنی.
-  - یکپارچه‌سازی آیکون رسمی برنامه در پنجره و `System Tray`.
+- **آپدیت یک‌پارچه و بی‌دردسر در ویندوز (خداحافظ نصب مجدد و تداخل فایل!):**
+  - افزودن **آپدیتر درون‌برنامه‌ای ویندوز:** با زدن دکمه «دانلود و آپدیت خودکار» داخل برنامه، نصاب `.msi` مستقیم با نمایش پیشرفت دانلود شده، برنامهٔ در حال اجرا در پس‌زمینه تمیز بسته می‌شود، ارتقا با `msiexec /passive /norestart` به‌صورت خودکار انجام شده و نسخه جدید فوراً اجرا می‌گردد.
+  - حذف صفحه انتخاب پوشه (`dirChooser = false`) از فایل نصاب `.msi` تا هنگام اجرای دستی هم مستقیم ارتقای مسیر استاندارد (`%LOCALAPPDATA%\AUT-Assistant`) انجام شود.
+- **بهبود سازگاری امضای اندروید (Android 17):**
+  - فعال‌سازی کامل هر سه طرح امضای **APK Signature Scheme v1 / v2 / v3** در بیلد ریلیز اندروید در کنار پشتیبانی کامل از ترازبندی صفحات ۱۶ کیلوبایتی (`16 KB page alignment`).
 
 ---
 
-### What's New in v3.1.1
+### What's New in v3.1.2
 
-- **Single-Instance Desktop Launch:**
-  - Added a local lock + loopback activation channel so launching the desktop app again raises the existing window instead of spawning duplicate tray icons.
-- **Modern RTL Compose System Tray Menu & Unified Icon:**
-  - Replaced the legacy AWT popup menu (which rendered broken ZWNJ boxes on Windows) with a themed, RTL Material 3 popup menu using `Vazirmatn` fonts and clean action rows, plus unified custom app icons in the tray and window.
+- **Seamless In-Place Windows `.msi` Updater (No Reinstall Wizard):**
+  - Added an in-app Windows `.msi` updater inside `UpdateAvailableDialog` that downloads the release `.msi` directly with live progress, gracefully shuts down the running tray instance, triggers an unattended upgrade (`msiexec /passive /norestart`), and relaunches the updated app.
+  - Removed `--win-dir-chooser` (`dirChooser = false`) so manual `.msi` upgrades directly replace the existing per-user installation cleanly without creating conflicting directories.
+- **Android Signing Compatibility (v1 + v2 + v3):**
+  - Explicitly enabled `enableV1Signing`, `enableV2Signing`, and `enableV3Signing` alongside 16 KB page-size alignment for broader Android 17 / One UI device compatibility.
 
 ---
 *ساخته‌شده با Vibe Coding توسط **Gemini 4 Hydrogen** در **Antigravity** — خوشحال می‌شوم ایده‌ها و باگ‌ها را از طریق دایرکت تلگرام یا Issue به اشتراک بگذارید!*

@@ -11,6 +11,7 @@ import ir.aut.foodnotifier.data.model.Cafeteria
 import ir.aut.foodnotifier.data.model.CourseDeadline
 import ir.aut.foodnotifier.data.model.DeadlineSource
 import ir.aut.foodnotifier.data.model.FoodItem
+import ir.aut.foodnotifier.data.remote.AppReleaseInfo
 import ir.aut.foodnotifier.data.remote.AppUpdateManager
 import ir.aut.foodnotifier.data.remote.CoursesRepository
 import ir.aut.foodnotifier.data.remote.FoodRepository
@@ -22,13 +23,19 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import okhttp3.OkHttpClient
+import okhttp3.Request
 import org.apache.pdfbox.pdmodel.PDDocument
 import org.apache.pdfbox.text.PDFTextStripper
 import java.awt.Desktop
 import java.io.ByteArrayInputStream
+import java.io.File
+import java.io.IOException
 import java.net.URI
 import java.time.LocalDate
 import java.time.ZonedDateTime
+import java.util.concurrent.TimeUnit
 
 class DesktopPdfTextExtractor : PdfTextExtractor {
     override fun extractText(pdfBytes: ByteArray): String {
@@ -172,14 +179,133 @@ class DesktopBackgroundScheduler(
 
 class DesktopPlatformBridge(
     private val notifyDesktopHandler: (title: String, message: String) -> Unit,
+    private val requestAppShutdown: () -> Unit,
     private val schedulerProvider: () -> DesktopBackgroundScheduler?
 ) : PlatformBridge {
 
     override val buildInfo = AppBuildInfo(
-        versionName = "3.1.1",
-        versionCode = 12,
+        versionName = "3.1.2",
+        versionCode = 13,
         platformTarget = detectDesktopPlatform()
     )
+
+    override val supportsInAppUpdate: Boolean
+        get() = buildInfo.platformTarget == PlatformTarget.WINDOWS
+
+    private val downloadClient by lazy {
+        OkHttpClient.Builder()
+            .followRedirects(true)
+            .followSslRedirects(true)
+            .connectTimeout(15, TimeUnit.SECONDS)
+            .readTimeout(120, TimeUnit.SECONDS)
+            .build()
+    }
+
+    override suspend fun downloadAndInstallUpdate(
+        release: AppReleaseInfo,
+        onProgressText: (String) -> Unit
+    ): Result<Unit> = withContext(Dispatchers.IO) {
+        if (buildInfo.platformTarget != PlatformTarget.WINDOWS) {
+            return@withContext Result.failure(UnsupportedOperationException("تنها در ویندوز پشتیبانی می‌شود."))
+        }
+        val url = release.windowsDownloadUrl.trim()
+        if (!AppUpdateManager.isAllowedGitHubUrl(url)) {
+            return@withContext Result.failure(IllegalArgumentException("آدرس دانلود نامعتبر است."))
+        }
+        if (!url.lowercase().substringBefore('?').endsWith(".msi")) {
+            openExternalUrl(url)
+            return@withContext Result.success(Unit)
+        }
+
+        runCatching {
+            val updateDir = File(System.getProperty("java.io.tmpdir"), "aut-assistant-update").apply {
+                mkdirs()
+            }
+            val safeTag = release.tagName.replace(Regex("[^a-zA-Z0-9._-]"), "_")
+            val msiFile = File(updateDir, "aut-assistant-$safeTag-windows-x64.msi")
+            val partFile = File(updateDir, "aut-assistant-$safeTag.msi.part")
+
+            onProgressText("در حال اتصال به سرور گیت‌هاب...")
+            val req = Request.Builder()
+                .url(url)
+                .header("User-Agent", "AUT-Assistant/${buildInfo.versionName}")
+                .build()
+
+            downloadClient.newCall(req).execute().use { resp ->
+                if (!resp.isSuccessful) {
+                    throw IOException("خطا در دانلود فایل بروزرسانی (HTTP ${resp.code})")
+                }
+                val body = resp.body ?: throw IOException("پاسخ خالی از سرور دریافت شد.")
+                val totalBytes = body.contentLength().takeIf { it > 0L } ?: release.windowsSizeBytes
+                partFile.outputStream().buffered().use { out ->
+                    body.byteStream().use { input ->
+                        val buffer = ByteArray(16 * 1024)
+                        var downloaded = 0L
+                        var lastReportAt = 0L
+                        while (true) {
+                            val read = input.read(buffer)
+                            if (read < 0) break
+                            out.write(buffer, 0, read)
+                            downloaded += read
+                            val now = System.currentTimeMillis()
+                            if (now - lastReportAt >= 250L) {
+                                lastReportAt = now
+                                val msg = if (totalBytes > 0L) {
+                                    val pct = ((downloaded * 100L) / totalBytes).coerceIn(0L, 100L)
+                                    "در حال دانلود بروزرسانی... ${JalaliCalendar.toPersianDigits(pct.toString())}٪"
+                                } else {
+                                    val mb = String.format("%.1f", downloaded / (1024.0 * 1024.0))
+                                    "در حال دانلود: ${JalaliCalendar.toPersianDigits(mb)} مگابایت"
+                                }
+                                onProgressText(msg)
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (!partFile.exists() || partFile.length() < 5_000_000L) {
+                partFile.delete()
+                throw IOException("فایل نصاب دانلودشده ناقص است.")
+            }
+            if (msiFile.exists()) msiFile.delete()
+            if (!partFile.renameTo(msiFile)) {
+                partFile.copyTo(msiFile, overwrite = true)
+                partFile.delete()
+            }
+
+            onProgressText("در حال اجرای بروزرسانی خودکار...")
+            val currentExePath = ProcessHandle.current().info().command().orElse("")
+                .takeIf { it.endsWith("AUT-Assistant.exe", ignoreCase = true) && File(it).exists() }
+                ?: File(System.getenv("LOCALAPPDATA") ?: "", "AUT-Assistant\\AUT-Assistant.exe").absolutePath
+
+            val scriptFile = File(updateDir, "apply-update.cmd")
+            scriptFile.writeText(
+                buildString {
+                    appendLine("@echo off")
+                    appendLine("setlocal")
+                    appendLine("timeout /t 2 /nobreak >nul")
+                    appendLine("taskkill /F /IM AUT-Assistant.exe >nul 2>&1")
+                    appendLine("timeout /t 1 /nobreak >nul")
+                    appendLine("msiexec /i \"${msiFile.absolutePath}\" /passive /norestart")
+                    appendLine("if exist \"$currentExePath\" (")
+                    appendLine("  start \"\" \"$currentExePath\"")
+                    appendLine(") else if exist \"%LOCALAPPDATA%\\AUT-Assistant\\AUT-Assistant.exe\" (")
+                    appendLine("  start \"\" \"%LOCALAPPDATA%\\AUT-Assistant\\AUT-Assistant.exe\"")
+                    appendLine(")")
+                },
+                Charsets.UTF_8
+            )
+
+            ProcessBuilder("cmd.exe", "/c", "start", "\"\"", "/min", scriptFile.absolutePath)
+                .directory(updateDir)
+                .start()
+
+            javax.swing.SwingUtilities.invokeLater {
+                requestAppShutdown()
+            }
+        }
+    }
 
     override fun openExternalUrl(url: String) {
         if (!AppUpdateManager.isAllowedGitHubUrl(url)) return
