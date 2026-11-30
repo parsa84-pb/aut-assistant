@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -109,6 +110,7 @@ fun MenuWatchScreen(
     var showRuleDialogFor by remember { mutableStateOf<SportAutoReserveRule?>(null) }
     var creatingNewSportRule by remember { mutableStateOf(false) }
     var showAddCheckWindowDialog by remember { mutableStateOf(false) }
+    var pendingBulkReserveCandidates by remember { mutableStateOf<List<AutoReserveCandidate>?>(null) }
 
     val activeDailyCafeterias = remember(state.cafeterias, state.excludedFacilityKeys) {
         state.cafeterias.filter {
@@ -438,7 +440,7 @@ fun MenuWatchScreen(
                                 }
                                 Spacer(modifier = Modifier.height(10.dp))
                                 Button(
-                                    onClick = { onExecutePlannedCandidates(candidates) },
+                                    onClick = { pendingBulkReserveCandidates = candidates },
                                     enabled = !state.isLoading,
                                     modifier = Modifier.fillMaxWidth()
                                 ) {
@@ -594,6 +596,113 @@ fun MenuWatchScreen(
             }
         )
     }
+
+    pendingBulkReserveCandidates?.let { candidates ->
+        ConfirmBulkReserveDialog(
+            candidates = candidates,
+            onDismiss = { pendingBulkReserveCandidates = null },
+            onConfirm = {
+                pendingBulkReserveCandidates = null
+                onExecutePlannedCandidates(candidates)
+            }
+        )
+    }
+}
+
+@Composable
+private fun ConfirmBulkReserveDialog(
+    candidates: List<AutoReserveCandidate>,
+    onDismiss: () -> Unit,
+    onConfirm: () -> Unit
+) {
+    val summary = remember(candidates) { AutoReservePlanner.summarizeCandidates(candidates) }
+    val scrollState = rememberScrollState()
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("تأیید رزرو گروهی (${JalaliCalendar.toPersianDigits(summary.totalCount.toString())} مورد)") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    text = "موارد زیر به‌صورت یک‌جا روی حساب شما رزرو می‌شوند:",
+                    style = MaterialTheme.typography.bodyMedium
+                )
+                Surface(
+                    color = MaterialTheme.colorScheme.secondaryContainer,
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "جمع کل مبلغ:",
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSecondaryContainer
+                        )
+                        Text(
+                            text = JalaliCalendar.formatTomanFromRial(summary.totalPriceRial),
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSecondaryContainer
+                        )
+                    }
+                }
+                if (summary.hasSportFacility) {
+                    Surface(
+                        color = MaterialTheme.colorScheme.errorContainer,
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            text = "توجه (${summary.sportFacilityNames.joinToString("، ")}): رزرو استخر و باشگاه بدنسازی در کمتر از ۱ ساعت مانده به سانس در سامانه قابل لغو نیست.",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onErrorContainer,
+                            modifier = Modifier.padding(10.dp)
+                        )
+                    }
+                }
+                HorizontalDivider()
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 240.dp)
+                        .verticalScroll(scrollState),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    candidates.forEach { cand ->
+                        Column(modifier = Modifier.fillMaxWidth()) {
+                            Text(
+                                text = "${cand.item.dayOfWeekFa} ${JalaliCalendar.toPersianDigits(cand.item.jalaliDate)} • ${cand.item.mealName}",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                            Text(
+                                text = "${cand.item.name} — ${cand.item.cafeteriaName} (${cand.item.priceFormatted})",
+                                style = MaterialTheme.typography.bodySmall
+                            )
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            Button(onClick = onConfirm) {
+                Text("تأیید و رزرو گروهی")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("انصراف")
+            }
+        }
+    )
 }
 
 @OptIn(ExperimentalLayoutApi::class)

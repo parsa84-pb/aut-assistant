@@ -13,7 +13,28 @@ import ir.aut.foodnotifier.data.model.FoodPriorityStrategy
 import ir.aut.foodnotifier.data.model.SportAutoReserveConfig
 import ir.aut.foodnotifier.util.JalaliCalendar
 
+data class BulkReserveSummary(
+    val totalCount: Int,
+    val totalPriceRial: Long,
+    val hasSportFacility: Boolean,
+    val sportFacilityNames: List<String>
+)
+
 object AutoReservePlanner {
+
+    fun summarizeCandidates(candidates: List<AutoReserveCandidate>): BulkReserveSummary {
+        val totalPriceRial = candidates.sumOf { it.item.priceRial.coerceAtLeast(0L) }
+        val sportNames = candidates
+            .filter { it.item.facilityType != FacilityType.FOOD }
+            .map { it.item.cafeteriaName.ifBlank { it.item.facilityType.labelFa } }
+            .distinct()
+        return BulkReserveSummary(
+            totalCount = candidates.size,
+            totalPriceRial = totalPriceRial,
+            hasSportFacility = sportNames.isNotEmpty(),
+            sportFacilityNames = sportNames
+        )
+    }
 
     fun isBreakfastCafeteriaName(name: String): Boolean {
         val n = name.trim()

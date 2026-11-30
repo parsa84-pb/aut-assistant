@@ -1,6 +1,7 @@
 package ir.aut.foodnotifier
 
 import ir.aut.foodnotifier.data.model.AutoFallbackPolicy
+import ir.aut.foodnotifier.data.model.AutoReserveCandidate
 import ir.aut.foodnotifier.data.model.AutoReserveMode
 import ir.aut.foodnotifier.data.model.BreakfastAutoReserveConfig
 import ir.aut.foodnotifier.data.model.Cafeteria
@@ -196,5 +197,42 @@ class AutoReservePlannerTest {
         assertEquals(3, plan.breakfastCandidates.size)
         assertEquals(listOf("1405/09/07", "1405/09/09", "1405/09/10"), plan.breakfastCandidates.map { it.item.jalaliDate })
         assertTrue(plan.foodCandidates.isEmpty())
+    }
+
+    @Test
+    fun summarizeCandidates_computesTotalCostAndDetectsSportFacilities() {
+        val emptySummary = AutoReservePlanner.summarizeCandidates(emptyList())
+        assertEquals(0, emptySummary.totalCount)
+        assertEquals(0L, emptySummary.totalPriceRial)
+        assertEquals(false, emptySummary.hasSportFacility)
+
+        val foodOnly = listOf(
+            AutoReserveCandidate(
+                item = makeItem("1405/09/07", "شنبه", "ناهار", 1, "سلف برادران", foodId = 1, name = "چلوکباب", priceRial = 200_000L),
+                reasonFa = "اولویت غذا",
+                ruleKind = "FOOD"
+            ),
+            AutoReserveCandidate(
+                item = makeItem("1405/09/08", "یکشنبه", "شام", 1, "سلف برادران", foodId = 2, name = "قورمه", priceRial = 150_000L),
+                reasonFa = "اولویت غذا",
+                ruleKind = "FOOD"
+            )
+        )
+        val foodSummary = AutoReservePlanner.summarizeCandidates(foodOnly)
+        assertEquals(2, foodSummary.totalCount)
+        assertEquals(350_000L, foodSummary.totalPriceRial)
+        assertEquals(false, foodSummary.hasSportFacility)
+        assertTrue(foodSummary.sportFacilityNames.isEmpty())
+
+        val withPool = foodOnly + AutoReserveCandidate(
+            item = makeItem("1405/09/09", "دوشنبه", "سانس ۱۶:۰۰", 20, "استخر شهید طوقانی", personGroupId = 60, facilityType = FacilityType.POOL, foodId = 3, name = "استخر", priceRial = 400_000L),
+            reasonFa = "سانس اولویت‌دار",
+            ruleKind = "SPORT"
+        )
+        val mixedSummary = AutoReservePlanner.summarizeCandidates(withPool)
+        assertEquals(3, mixedSummary.totalCount)
+        assertEquals(750_000L, mixedSummary.totalPriceRial)
+        assertTrue(mixedSummary.hasSportFacility)
+        assertEquals(listOf("استخر شهید طوقانی"), mixedSummary.sportFacilityNames)
     }
 }
