@@ -58,8 +58,27 @@ object JalaliCalendar {
         val y = parts[0].toIntOrNull() ?: return null
         val m = parts[1].toIntOrNull() ?: return null
         val d = parts[2].toIntOrNull() ?: return null
-        if (m !in 1..12 || d !in 1..31) return null
+        if (y !in 1..3177 || m !in 1..12) return null
+        if (d !in 1..monthLength(y, m)) return null
         return JalaliDate(y, m, d)
+    }
+
+    fun shiftMonth(year: Int, month: Int, delta: Int): Pair<Int, Int> {
+        val total = year * 12 + (month - 1) + delta
+        val nextYear = total.floorDiv(12)
+        val nextMonth = total.mod(12) + 1
+        return nextYear to nextMonth
+    }
+
+    fun normalizeOptionalTime(raw: String): String? {
+        val trimmed = toAsciiDigits(raw).trim()
+        if (trimmed.isEmpty()) return ""
+        val parts = trimmed.split(":")
+        if (parts.size != 2 || parts[1].length != 2) return null
+        val hour = parts[0].toIntOrNull() ?: return null
+        val minute = parts[1].toIntOrNull() ?: return null
+        if (hour !in 0..23 || minute !in 0..59) return null
+        return String.format(Locale.US, "%02d:%02d", hour, minute)
     }
 
     fun monthName(month: Int): String =

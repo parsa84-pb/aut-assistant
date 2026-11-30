@@ -4,6 +4,7 @@ import ir.aut.foodnotifier.util.JalaliCalendar
 import ir.aut.foodnotifier.util.JalaliDate
 import ir.aut.foodnotifier.worker.Schedulers
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.Instant
@@ -59,5 +60,29 @@ class JalaliCalendarTest {
         assertTrue(triggerFromThursday.toLocalDate() == LocalDate.of(2026, 12, 2))
         assertEquals(10, triggerFromThursday.hour)
         assertEquals(0, triggerFromThursday.minute)
+    }
+
+    @Test
+    fun `parseSlash validates month lengths and leap years`() {
+        assertEquals(JalaliDate(1405, 9, 10), JalaliCalendar.parseSlash("1405/09/10"))
+        assertEquals(JalaliDate(1405, 9, 10), JalaliCalendar.parseSlash("۱۴۰۵/۰۹/۱۰"))
+        assertEquals(JalaliDate(1403, 12, 30), JalaliCalendar.parseSlash("1403/12/30")) // 1403 is leap
+        assertNull(JalaliCalendar.parseSlash("1405/07/31")) // Mehr has 30 days
+        assertNull(JalaliCalendar.parseSlash("1405/12/30")) // 1405 is non-leap
+        assertNull(JalaliCalendar.parseSlash("1405/12/31"))
+        assertNull(JalaliCalendar.parseSlash("0/01/01"))
+        assertNull(JalaliCalendar.parseSlash("invalid"))
+    }
+
+    @Test
+    fun `shiftMonth and normalizeOptionalTime handle boundaries`() {
+        assertEquals(1405 to 12, JalaliCalendar.shiftMonth(1406, 1, -1))
+        assertEquals(1406 to 1, JalaliCalendar.shiftMonth(1405, 12, 1))
+        assertEquals("", JalaliCalendar.normalizeOptionalTime("   "))
+        assertEquals("09:05", JalaliCalendar.normalizeOptionalTime("۹:۰۵"))
+        assertEquals("23:59", JalaliCalendar.normalizeOptionalTime("23:59"))
+        assertNull(JalaliCalendar.normalizeOptionalTime("24:00"))
+        assertNull(JalaliCalendar.normalizeOptionalTime("14:60"))
+        assertNull(JalaliCalendar.normalizeOptionalTime("14:5"))
     }
 }

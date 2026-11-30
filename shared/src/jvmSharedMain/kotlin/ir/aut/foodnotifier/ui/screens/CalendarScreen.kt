@@ -33,14 +33,19 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.AccountBalanceWallet
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.EventNote
 import androidx.compose.material.icons.filled.FitnessCenter
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Pool
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Storefront
 import androidx.compose.material.icons.filled.Today
 import androidx.compose.material3.AlertDialog
@@ -63,6 +68,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -489,6 +495,7 @@ fun CalendarScreen(
         val currentEdit = editingManualEvent
         ManualEventDialog(
             initialDate = state.selectedDate,
+            today = state.todayJalali,
             existingEvent = currentEdit,
             onDismiss = {
                 showAddEventDialog = false
@@ -1175,9 +1182,11 @@ private fun ManualEventsDayCard(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ManualEventDialog(
     initialDate: JalaliDate,
+    today: JalaliDate,
     existingEvent: ManualEvent?,
     onDismiss: () -> Unit,
     onSave: (title: String, jalaliDate: String, timeText: String, description: String) -> Unit
@@ -1189,7 +1198,29 @@ private fun ManualEventDialog(
     }
     var timeText by remember(existingEvent) { mutableStateOf(existingEvent?.timeText.orEmpty()) }
     var description by remember(existingEvent) { mutableStateOf(existingEvent?.description.orEmpty()) }
-    val isValidDate = remember(dateText) { JalaliCalendar.parseSlash(dateText) != null }
+    var showDatePicker by remember { mutableStateOf(false) }
+    var showTimePicker by remember { mutableStateOf(false) }
+
+    val parsedDate = remember(dateText) { JalaliCalendar.parseSlash(dateText) }
+    val normalizedTime = remember(timeText) { JalaliCalendar.normalizeOptionalTime(timeText) }
+
+    val initialPickerDate = remember(existingEvent, initialDate) {
+        existingEvent?.jalaliDate?.let { JalaliCalendar.parseSlash(it) } ?: initialDate
+    }
+    var pickerYear by remember(initialPickerDate) { mutableIntStateOf(initialPickerDate.year) }
+    var pickerMonth by remember(initialPickerDate) { mutableIntStateOf(initialPickerDate.month) }
+
+    val initialPickerTime = remember(existingEvent) {
+        val norm = JalaliCalendar.normalizeOptionalTime(existingEvent?.timeText.orEmpty())
+        if (!norm.isNullOrEmpty()) {
+            val parts = norm.split(":")
+            parts[0].toInt() to parts[1].toInt()
+        } else {
+            12 to 0
+        }
+    }
+    var pickerHour by remember(initialPickerTime) { mutableIntStateOf(initialPickerTime.first) }
+    var pickerMinute by remember(initialPickerTime) { mutableIntStateOf(initialPickerTime.second) }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -1197,7 +1228,12 @@ private fun ManualEventDialog(
             Text(if (isEditing) "ویرایش رویداد شخصی" else "افزودن رویداد دستی به تقویم")
         },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
                 OutlinedTextField(
                     value = title,
                     onValueChange = { title = it },
@@ -1207,19 +1243,120 @@ private fun ManualEventDialog(
                 )
                 OutlinedTextField(
                     value = dateText,
-                    onValueChange = { dateText = it },
+                    onValueChange = { next ->
+                        dateText = next
+                        JalaliCalendar.parseSlash(next)?.let { valid ->
+                            pickerYear = valid.year
+                            pickerMonth = valid.month
+                        }
+                    },
                     label = { Text("تاریخ شمسی (مثلاً 1405/09/10)") },
-                    isError = !isValidDate,
+                    isError = parsedDate == null,
+                    supportingText = if (parsedDate == null) {
+                        { Text("تاریخ معتبر شمسی وارد کنید (مثلاً 1405/09/10)") }
+                    } else null,
+                    trailingIcon = {
+                        IconButton(
+                            onClick = {
+                                parsedDate?.let { valid ->
+                                    pickerYear = valid.year
+                                    pickerMonth = valid.month
+                                }
+                                showDatePicker = !showDatePicker
+                                if (showDatePicker) showTimePicker = false
+                            }
+                        ) {
+                            Icon(Icons.Default.CalendarMonth, contentDescription = "انتخاب تاریخ از تقویم")
+                        }
+                    },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
+
+                if (showDatePicker) {
+                    InlineJalaliDatePickerCard(
+                        year = pickerYear,
+                        month = pickerMonth,
+                        selectedDate = parsedDate,
+                        today = today,
+                        onChangeMonth = { delta ->
+                            val (ny, nm) = JalaliCalendar.shiftMonth(pickerYear, pickerMonth, delta)
+                            pickerYear = ny
+                            pickerMonth = nm
+                        },
+                        onJumpToday = {
+                            pickerYear = today.year
+                            pickerMonth = today.month
+                            dateText = today.formatSlashAscii()
+                            showDatePicker = false
+                        },
+                        onSelectDate = { picked ->
+                            dateText = picked.formatSlashAscii()
+                            showDatePicker = false
+                        }
+                    )
+                }
+
                 OutlinedTextField(
                     value = timeText,
-                    onValueChange = { timeText = it },
+                    onValueChange = { next ->
+                        timeText = next
+                        val norm = JalaliCalendar.normalizeOptionalTime(next)
+                        if (!norm.isNullOrEmpty()) {
+                            val parts = norm.split(":")
+                            pickerHour = parts[0].toInt()
+                            pickerMinute = parts[1].toInt()
+                        }
+                    },
                     label = { Text("ساعت (اختیاری، مثلاً 14:00)") },
+                    isError = normalizedTime == null,
+                    supportingText = if (normalizedTime == null) {
+                        { Text("فرمت ساعت باید مانند 14:00 باشد") }
+                    } else null,
+                    trailingIcon = {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            if (timeText.isNotEmpty()) {
+                                IconButton(onClick = { timeText = "" }) {
+                                    Icon(Icons.Default.Close, contentDescription = "حذف ساعت")
+                                }
+                            }
+                            IconButton(
+                                onClick = {
+                                    val norm = JalaliCalendar.normalizeOptionalTime(timeText)
+                                    if (!norm.isNullOrEmpty()) {
+                                        val parts = norm.split(":")
+                                        pickerHour = parts[0].toInt()
+                                        pickerMinute = parts[1].toInt()
+                                    }
+                                    showTimePicker = !showTimePicker
+                                    if (showTimePicker) showDatePicker = false
+                                }
+                            ) {
+                                Icon(Icons.Default.Schedule, contentDescription = "انتخاب ساعت")
+                            }
+                        }
+                    },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
+
+                if (showTimePicker) {
+                    InlineTimePickerCard(
+                        hour = pickerHour,
+                        minute = pickerMinute,
+                        onUpdateTime = { h, m ->
+                            pickerHour = h
+                            pickerMinute = m
+                            timeText = "${h.toString().padStart(2, '0')}:${m.toString().padStart(2, '0')}"
+                        },
+                        onClearTime = {
+                            timeText = ""
+                            showTimePicker = false
+                        },
+                        onDone = { showTimePicker = false }
+                    )
+                }
+
                 OutlinedTextField(
                     value = description,
                     onValueChange = { description = it },
@@ -1231,8 +1368,12 @@ private fun ManualEventDialog(
         },
         confirmButton = {
             Button(
-                onClick = { onSave(title, dateText, timeText, description) },
-                enabled = title.isNotBlank() && isValidDate
+                onClick = {
+                    val safeDate = parsedDate ?: return@Button
+                    val safeTime = normalizedTime ?: return@Button
+                    onSave(title.trim(), safeDate.formatSlashAscii(), safeTime, description.trim())
+                },
+                enabled = title.isNotBlank() && parsedDate != null && normalizedTime != null
             ) {
                 Text(if (isEditing) "ثبت تغییرات" else "ذخیره")
             }
@@ -1243,6 +1384,220 @@ private fun ManualEventDialog(
             }
         }
     )
+}
+
+@Composable
+private fun InlineJalaliDatePickerCard(
+    year: Int,
+    month: Int,
+    selectedDate: JalaliDate?,
+    today: JalaliDate,
+    onChangeMonth: (Int) -> Unit,
+    onJumpToday: () -> Unit,
+    onSelectDate: (JalaliDate) -> Unit
+) {
+    val firstDayGregorian = remember(year, month) { JalaliCalendar.toGregorian(year, month, 1) }
+    val leadingBlanks = remember(firstDayGregorian) {
+        JalaliCalendar.dayOfWeekIndexSaturdayStart(firstDayGregorian.dayOfWeek)
+    }
+    val daysInMonth = remember(year, month) { JalaliCalendar.monthLength(year, month) }
+    val weekHeaders = listOf("ش", "ی", "د", "س", "چ", "پ", "ج")
+
+    Surface(
+        shape = RoundedCornerShape(14.dp),
+        tonalElevation = 2.dp,
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(onClick = { onChangeMonth(-1) }, modifier = Modifier.size(32.dp)) {
+                        Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = "ماه قبل")
+                    }
+                    Text(
+                        text = "${JalaliCalendar.monthName(month)} ${JalaliCalendar.toPersianDigits(year.toString())}",
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.Bold
+                    )
+                    IconButton(onClick = { onChangeMonth(1) }, modifier = Modifier.size(32.dp)) {
+                        Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, contentDescription = "ماه بعد")
+                    }
+                }
+                AssistChip(
+                    onClick = onJumpToday,
+                    label = { Text("امروز", style = MaterialTheme.typography.labelSmall) }
+                )
+            }
+
+            Row(modifier = Modifier.fillMaxWidth()) {
+                weekHeaders.forEach { header ->
+                    Text(
+                        text = header,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+            }
+
+            val totalCells = leadingBlanks + daysInMonth
+            val rows = (totalCells + 6) / 7
+            for (rowIndex in 0 until rows) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
+                    for (colIndex in 0 until 7) {
+                        val dayNumber = rowIndex * 7 + colIndex - leadingBlanks + 1
+                        if (dayNumber !in 1..daysInMonth) {
+                            Spacer(modifier = Modifier.weight(1f).height(34.dp))
+                        } else {
+                            val cellDate = JalaliDate(year, month, dayNumber)
+                            val isSelected = cellDate == selectedDate
+                            val isToday = cellDate == today
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(34.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(32.dp)
+                                        .clip(CircleShape)
+                                        .background(
+                                            if (isSelected) MaterialTheme.colorScheme.primary else Color.Transparent
+                                        )
+                                        .then(
+                                            if (isToday && !isSelected) {
+                                                Modifier.border(1.dp, MaterialTheme.colorScheme.primary, CircleShape)
+                                            } else {
+                                                Modifier
+                                            }
+                                        )
+                                        .clickable { onSelectDate(cellDate) },
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = JalaliCalendar.toPersianDigits(dayNumber.toString()),
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = if (isSelected || isToday) FontWeight.Bold else FontWeight.Normal,
+                                        color = if (isSelected) {
+                                            MaterialTheme.colorScheme.onPrimary
+                                        } else {
+                                            MaterialTheme.colorScheme.onSurface
+                                        }
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun InlineTimePickerCard(
+    hour: Int,
+    minute: Int,
+    onUpdateTime: (Int, Int) -> Unit,
+    onClearTime: () -> Unit,
+    onDone: () -> Unit
+) {
+    val presets = remember {
+        listOf(
+            8 to 0,
+            10 to 0,
+            12 to 0,
+            14 to 0,
+            16 to 0,
+            18 to 0,
+            23 to 59
+        )
+    }
+
+    Surface(
+        shape = RoundedCornerShape(14.dp),
+        tonalElevation = 2.dp,
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceEvenly,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text("دقیقه", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    IconButton(onClick = { onUpdateTime(hour, (minute + 5) % 60) }, modifier = Modifier.size(32.dp)) {
+                        Icon(Icons.Default.KeyboardArrowUp, contentDescription = "افزایش دقیقه")
+                    }
+                    Text(
+                        text = JalaliCalendar.toPersianDigits(minute.toString().padStart(2, '0')),
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold
+                    )
+                    IconButton(onClick = { onUpdateTime(hour, (minute + 55) % 60) }, modifier = Modifier.size(32.dp)) {
+                        Icon(Icons.Default.KeyboardArrowDown, contentDescription = "کاهش دقیقه")
+                    }
+                }
+
+                Text(":", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text("ساعت", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    IconButton(onClick = { onUpdateTime((hour + 1) % 24, minute) }, modifier = Modifier.size(32.dp)) {
+                        Icon(Icons.Default.KeyboardArrowUp, contentDescription = "افزایش ساعت")
+                    }
+                    Text(
+                        text = JalaliCalendar.toPersianDigits(hour.toString().padStart(2, '0')),
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold
+                    )
+                    IconButton(onClick = { onUpdateTime((hour + 23) % 24, minute) }, modifier = Modifier.size(32.dp)) {
+                        Icon(Icons.Default.KeyboardArrowDown, contentDescription = "کاهش ساعت")
+                    }
+                }
+            }
+
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                presets.forEach { (ph, pm) ->
+                    val label = "${ph.toString().padStart(2, '0')}:${pm.toString().padStart(2, '0')}"
+                    FilterChip(
+                        selected = hour == ph && minute == pm,
+                        onClick = { onUpdateTime(ph, pm) },
+                        label = { Text(JalaliCalendar.toPersianDigits(label), style = MaterialTheme.typography.labelSmall) }
+                    )
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                TextButton(onClick = onClearTime) {
+                    Text("بدون ساعت")
+                }
+                TextButton(onClick = {
+                    onUpdateTime(hour, minute)
+                    onDone()
+                }) {
+                    Text("تأیید ساعت")
+                }
+            }
+        }
+    }
 }
 
 @Composable
