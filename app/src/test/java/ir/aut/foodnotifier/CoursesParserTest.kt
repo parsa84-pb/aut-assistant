@@ -1,12 +1,16 @@
 package ir.aut.foodnotifier
 
+import ir.aut.foodnotifier.data.model.CourseDeadline
+import ir.aut.foodnotifier.data.model.CourseInfo
 import ir.aut.foodnotifier.data.model.DeadlineSource
+import ir.aut.foodnotifier.data.remote.CourseActivityLink
 import ir.aut.foodnotifier.data.remote.CourseDeadlineExtractor
 import ir.aut.foodnotifier.data.remote.CoursesClient
 import ir.aut.foodnotifier.data.remote.CoursesParser
 import ir.aut.foodnotifier.util.JalaliDate
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -295,5 +299,57 @@ class CoursesParserTest {
         assertEquals(114504, detail.courseId)
         assertEquals("الکترونیک لیزر - گروه 01 - کاتوزیان", detail.courseName)
         assertEquals(1192186, detail.assignCmid)
+    }
+
+    @Test
+    fun `detects persian and english draft or unsubmitted statuses and matches scoped assignments`() {
+        val draftUnsubmitted = """
+            <div class="submissionsummarytable">
+              <table class="generaltable"><tbody>
+                <tr><th class="cell c0">وضعیت تحویل</th><td class="cell c1">پیش‌نویس (ارسال نشده)</td></tr>
+              </tbody></table>
+            </div>
+        """.trimIndent()
+        assertFalse(CoursesParser.parseAssignmentSubmissionStatus(draftUnsubmitted)!!)
+
+        val notSubmittedEn = """
+            <div class="submissionsummarytable">
+              <table><tbody>
+                <tr><th>Submission status</th><td>Draft (not submitted)</td></tr>
+              </tbody></table>
+            </div>
+        """.trimIndent()
+        assertFalse(CoursesParser.parseAssignmentSubmissionStatus(notSubmittedEn)!!)
+
+        val c1 = CourseInfo(101, "مدار منطقی", "https://courses.aut.ac.ir/course/view.php?id=101")
+        val c2 = CourseInfo(102, "ساختمان داده", "https://courses.aut.ac.ir/course/view.php?id=102")
+        val assignments = listOf(
+            c1 to CourseActivityLink(11, "تمرین ۱", "https://courses.aut.ac.ir/mod/assign/view.php?id=11"),
+            c1 to CourseActivityLink(12, "تمرین ۱۰", "https://courses.aut.ac.ir/mod/assign/view.php?id=12"),
+            c2 to CourseActivityLink(21, "تمرین ۱", "https://courses.aut.ac.ir/mod/assign/view.php?id=21")
+        )
+
+        val scopedPastDeadline = CourseDeadline(
+            uniqueKey = "CAL_500",
+            courseId = 102,
+            courseName = "ساختمان داده",
+            title = "تمرین ۱ سررسید",
+            jalaliDate = "1405/09/01",
+            timeText = "23:59",
+            snippet = "",
+            source = DeadlineSource.CALENDAR,
+            isSubmitted = null,
+            url = "https://courses.aut.ac.ir/calendar/view.php"
+        )
+        val matched = CoursesClient.findMatchingCourseAssignment(scopedPastDeadline, assignments)!!
+        assertEquals(102, matched.first.id)
+        assertEquals(21, matched.second.cmid)
+
+        val exactPref = scopedPastDeadline.copy(courseId = 101, title = "تمرین ۱۰ سر رسید")
+        val matchedExact = CoursesClient.findMatchingCourseAssignment(exactPref, assignments)!!
+        assertEquals(12, matchedExact.second.cmid)
+
+        val ambiguousNoCourse = scopedPastDeadline.copy(courseId = 0)
+        assertNull(CoursesClient.findMatchingCourseAssignment(ambiguousNoCourse, assignments))
     }
 }

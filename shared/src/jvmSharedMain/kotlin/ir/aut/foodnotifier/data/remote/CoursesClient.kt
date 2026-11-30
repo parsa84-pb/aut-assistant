@@ -337,20 +337,7 @@ class CoursesClient(
             val needsCourse = deadline.courseName == "تقویم کورسز" || deadline.courseName == "درس نامشخص"
             if (!needsCourse && deadline.isSubmitted != null) continue
 
-            val cleanCalTitle = normalizeAssignmentEventTitle(deadline.title)
-            val matchedByTitle = courseAssignments.filter { (_, link) ->
-                val cleanAssign = normalizeAssignmentEventTitle(link.title)
-                cleanAssign.isNotBlank() && (
-                    cleanCalTitle == cleanAssign ||
-                        cleanCalTitle.startsWith("$cleanAssign ") ||
-                        cleanCalTitle.contains(cleanAssign)
-                )
-            }
-            val candidate = if (matchedByTitle.distinctBy { it.first.id }.size == 1) {
-                matchedByTitle.first()
-            } else {
-                null
-            } ?: continue
+            val candidate = findMatchingCourseAssignment(deadline, courseAssignments) ?: continue
 
             val (course, assignLink) = candidate
             val submitted = deadline.isSubmitted ?: runCatching {
@@ -366,14 +353,6 @@ class CoursesClient(
             )
         }
     }
-
-    private fun normalizeAssignmentEventTitle(raw: String): String =
-        CourseDeadlineExtractor.normalizePersian(raw)
-            .removeSuffix("is due")
-            .removeSuffix("سر رسیده است")
-            .removeSuffix("سر رسید")
-            .removeSuffix("سررسید")
-            .trim()
 
     private suspend fun scanCourseReadOnly(
         course: CourseInfo,
@@ -558,6 +537,50 @@ class CoursesClient(
                     "فصل", "جلسه", "اطلاعات درس", "طرح درس", "ویدئو", "فیلم"
                 ).any { combined.contains(it) }
             return !isLectureOrSyllabus
+        }
+
+        fun normalizeAssignmentEventTitle(raw: String): String =
+            CourseDeadlineExtractor.normalizePersian(raw)
+                .removeSuffix("is due")
+                .removeSuffix("سر رسیده است")
+                .removeSuffix("سر رسید")
+                .removeSuffix("سررسید")
+                .trim()
+
+        fun findMatchingCourseAssignment(
+            deadline: CourseDeadline,
+            courseAssignments: List<Pair<CourseInfo, CourseActivityLink>>
+        ): Pair<CourseInfo, CourseActivityLink>? {
+            if (courseAssignments.isEmpty()) return null
+            val cleanCalTitle = normalizeAssignmentEventTitle(deadline.title)
+            if (cleanCalTitle.isBlank()) return null
+
+            val scoped = if (deadline.courseId > 0) {
+                courseAssignments.filter { it.first.id == deadline.courseId }.ifEmpty { courseAssignments }
+            } else {
+                courseAssignments
+            }
+
+            val exact = scoped.filter { (_, link) ->
+                normalizeAssignmentEventTitle(link.title) == cleanCalTitle
+            }
+            if (exact.distinctBy { it.first.id }.size == 1 && exact.distinctBy { it.second.url }.size == 1) {
+                return exact.first()
+            }
+
+            val prefix = scoped.filter { (_, link) ->
+                val cleanAssign = normalizeAssignmentEventTitle(link.title)
+                cleanAssign.isNotBlank() && cleanCalTitle.startsWith("$cleanAssign ")
+            }
+            if (prefix.distinctBy { it.first.id }.size == 1 && prefix.distinctBy { it.second.url }.size == 1) {
+                return prefix.first()
+            }
+
+            val contains = scoped.filter { (_, link) ->
+                val cleanAssign = normalizeAssignmentEventTitle(link.title)
+                cleanAssign.isNotBlank() && cleanCalTitle.contains(cleanAssign)
+            }
+            return if (contains.distinctBy { it.first.id }.size == 1) contains.first() else null
         }
     }
 }

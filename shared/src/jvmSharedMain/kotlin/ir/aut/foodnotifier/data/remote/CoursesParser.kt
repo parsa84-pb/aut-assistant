@@ -302,22 +302,32 @@ object CoursesParser {
 
     fun parseAssignmentSubmissionStatus(html: String): Boolean? {
         val doc = Jsoup.parse(html)
-        for (row in doc.select(".submissionsummarytable table.generaltable tbody tr")) {
-            val label = row.selectFirst("th.cell.c0")?.text()?.trim().orEmpty()
+        for (row in doc.select(".submissionsummarytable table.generaltable tbody tr, .submissionsummarytable tr")) {
+            val label = row.selectFirst("th.cell.c0, th")?.text()?.trim().orEmpty()
             if (label.contains("وضعیت تحویل") || label.contains("Submission status", ignoreCase = true)) {
-                val statusText = row.selectFirst("td.cell.c1")?.text()?.trim().orEmpty()
-                if (statusText.contains("تحویل داده شده") ||
-                    statusText.contains("ارسال شده") ||
-                    statusText.contains("Submitted for grading", ignoreCase = true)
-                ) {
-                    return true
-                }
-                if (statusText.contains("No submissions", ignoreCase = true) ||
+                val statusText = row.selectFirst("td.cell.c1, td")?.text()?.trim().orEmpty()
+                if (statusText.contains("ارسال نشده") ||
+                    statusText.contains("تحویل داده نشده") ||
+                    statusText.contains("ثبت نشده") ||
+                    statusText.contains("پیش‌نویس") ||
+                    statusText.contains("پیش نویس") ||
                     statusText.contains("هیچ") ||
                     statusText.contains("بدون") ||
-                    statusText.contains("هنوز")
+                    statusText.contains("هنوز") ||
+                    statusText.contains("No submissions", ignoreCase = true) ||
+                    statusText.contains("Nothing has been submitted", ignoreCase = true) ||
+                    statusText.contains("Not submitted", ignoreCase = true) ||
+                    statusText.contains("No attempt", ignoreCase = true) ||
+                    statusText.contains("Draft", ignoreCase = true)
                 ) {
                     return false
+                }
+                if (statusText.contains("تحویل داده شده") ||
+                    statusText.contains("ارسال شده") ||
+                    statusText.contains("Submitted for grading", ignoreCase = true) ||
+                    statusText.contains("Submitted", ignoreCase = true)
+                ) {
+                    return true
                 }
             }
         }
