@@ -110,7 +110,7 @@ class CoursesClient(
             // 1. Read Moodle Calendar (upcoming events + submission status via read-only GET)
             val upcomingItems = runCatching {
                 val upHtml = executeGetText(UPCOMING_CALENDAR_URL).second
-                CoursesParser.parseUpcomingCalendarEvents(upHtml, BASE_URL)
+                CoursesParser.parseUpcomingCalendarEvents(upHtml, BASE_URL, courseNamesById)
             }.getOrElse { err ->
                 warnings.add("تقویم کورسز: ${err.message ?: "خطا"}")
                 emptyList()
@@ -130,7 +130,7 @@ class CoursesClient(
                 allDeadlines[deadline.uniqueKey] = deadline
             }
 
-            // Also scan current monthly calendar view so recent past calendar events appear too
+            // Also scan current monthly calendar view so recent/next month calendar events appear too
             runCatching {
                 val monthHtml = executeGetText(MONTH_CALENDAR_URL).second
                 val monthEvents = CoursesParser.parseMonthCalendarEvents(
@@ -138,24 +138,70 @@ class CoursesClient(
                     baseUrl = BASE_URL,
                     courseNamesById = courseNamesById
                 )
-                for (ev in monthEvents) {
+                for (rawEv in monthEvents) {
+                    if (allDeadlines.containsKey(rawEv.uniqueKey)) continue
+                    var ev = rawEv
+                    val needsDetail = ev.courseId <= 0 ||
+                        ev.courseName == "تقویم کورسز" ||
+                        ev.courseName == "درس نامشخص" ||
+                        ev.isSubmitted == null
+                    val numericEventId = ev.uniqueKey.removePrefix("CAL_").toLongOrNull()
+                    if (needsDetail && sesskey != null && numericEventId != null) {
+                        val detail = fetchCalendarEventDetailLocked(sesskey, numericEventId)
+                        if (detail != null) {
+                            val resolvedCourseId = if (detail.courseId > 0) detail.courseId else ev.courseId
+                            val resolvedCourseName = courseNamesById[resolvedCourseId]
+                                ?.ifBlank { null }
+                                ?: detail.courseName.ifBlank { ev.courseName }
+                            val resolvedUrl = if (detail.assignCmid != null) {
+                                "$BASE_URL/mod/assign/view.php?id=${detail.assignCmid}"
+                            } else {
+                                detail.actionUrl.ifBlank { ev.url }
+                            }
+                            val resolvedTime = ev.timeText.ifBlank {
+                                if (detail.timeStartSec > 0L) {
+                                    val zdt = java.time.Instant.ofEpochSecond(detail.timeStartSec)
+                                        .atZone(java.time.ZoneId.of("Asia/Tehran"))
+                                    String.format("%02d:%02d", zdt.hour, zdt.minute)
+                                } else ""
+                            }
+                            val submitted = if (detail.assignCmid != null) {
+                                runCatching {
+                                    val assignHtml = executeGetText(resolvedUrl).second
+                                    CoursesParser.parseAssignmentSubmissionStatus(assignHtml)
+                                }.getOrNull()
+                            } else null
+                            ev = ev.copy(
+                                courseId = resolvedCourseId,
+                                courseName = resolvedCourseName,
+                                url = resolvedUrl,
+                                timeText = resolvedTime,
+                                isSubmitted = submitted ?: ev.isSubmitted
+                            )
+                        }
+                    }
                     allDeadlines.putIfAbsent(ev.uniqueKey, ev)
                 }
             }
 
-            // 2. Scan each active course read-only for PDFs, folders, and announcements
+            // 2. Scan each active course read-only for PDFs, folders, announcements, and assignments
+            val courseAssignments = mutableListOf<Pair<CourseInfo, ir.aut.foodnotifier.data.remote.CourseActivityLink>>()
             for (course in enrolledCourses) {
                 runCatching {
                     scanCourseReadOnly(
                         course = course,
                         storage = storage,
                         forceRescanPdfs = forceRescanPdfs,
-                        outDeadlines = allDeadlines
+                        outDeadlines = allDeadlines,
+                        outAssignments = courseAssignments
                     )
                 }.onFailure { err ->
                     warnings.add("${course.name}: ${err.message ?: "خطا"}")
                 }
             }
+
+            // Fallback: resolve any calendar event whose courseName stayed "تقویم کورسز" against parsed course assignments
+            resolveUnknownCalendarCourses(allDeadlines, courseAssignments)
 
             CoursesSyncResult(
                 coursesCount = enrolledCourses.size,
@@ -258,15 +304,88 @@ class CoursesClient(
         return if (ajaxCourses.isNotEmpty()) ajaxCourses else fromDom
     }
 
+    private fun fetchCalendarEventDetailLocked(sesskey: String, eventId: Long): CalendarEventDetail? {
+        return runCatching {
+            val payload = JSONArray().apply {
+                put(JSONObject().apply {
+                    put("index", 0)
+                    put("methodname", "core_calendar_get_calendar_event_by_id")
+                    put("args", JSONObject().apply {
+                        put("eventid", eventId)
+                    })
+                })
+            }.toString()
+            val req = Request.Builder()
+                .url("$BASE_URL/lib/ajax/service.php?sesskey=$sesskey&info=core_calendar_get_calendar_event_by_id")
+                .post(payload.toRequestBody("application/json; charset=utf-8".toMediaType()))
+                .header("User-Agent", USER_AGENT)
+                .header("Referer", MONTH_CALENDAR_URL)
+                .build()
+            httpClient.newCall(req).execute().use { resp ->
+                if (!resp.isSuccessful) return@use null
+                CoursesParser.parseCalendarEventDetailJson(resp.body?.string().orEmpty())
+            }
+        }.getOrNull()
+    }
+
+    private suspend fun resolveUnknownCalendarCourses(
+        allDeadlines: MutableMap<String, CourseDeadline>,
+        courseAssignments: List<Pair<CourseInfo, CourseActivityLink>>
+    ) {
+        if (courseAssignments.isEmpty()) return
+        for ((key, deadline) in allDeadlines.toList()) {
+            val needsCourse = deadline.courseName == "تقویم کورسز" || deadline.courseName == "درس نامشخص"
+            if (!needsCourse && deadline.isSubmitted != null) continue
+
+            val cleanCalTitle = normalizeAssignmentEventTitle(deadline.title)
+            val matchedByTitle = courseAssignments.filter { (_, link) ->
+                val cleanAssign = normalizeAssignmentEventTitle(link.title)
+                cleanAssign.isNotBlank() && (
+                    cleanCalTitle == cleanAssign ||
+                        cleanCalTitle.startsWith("$cleanAssign ") ||
+                        cleanCalTitle.contains(cleanAssign)
+                )
+            }
+            val candidate = if (matchedByTitle.distinctBy { it.first.id }.size == 1) {
+                matchedByTitle.first()
+            } else {
+                null
+            } ?: continue
+
+            val (course, assignLink) = candidate
+            val submitted = deadline.isSubmitted ?: runCatching {
+                val assignHtml = executeGetText(assignLink.url).second
+                CoursesParser.parseAssignmentSubmissionStatus(assignHtml)
+            }.getOrNull()
+
+            allDeadlines[key] = deadline.copy(
+                courseId = if (deadline.courseId <= 0) course.id else deadline.courseId,
+                courseName = if (needsCourse) course.name else deadline.courseName,
+                url = if (deadline.url.contains("/calendar/")) assignLink.url else deadline.url,
+                isSubmitted = submitted
+            )
+        }
+    }
+
+    private fun normalizeAssignmentEventTitle(raw: String): String =
+        CourseDeadlineExtractor.normalizePersian(raw)
+            .removeSuffix("is due")
+            .removeSuffix("سر رسیده است")
+            .removeSuffix("سر رسید")
+            .removeSuffix("سررسید")
+            .trim()
+
     private suspend fun scanCourseReadOnly(
         course: CourseInfo,
         storage: CoursesStorage,
         forceRescanPdfs: Boolean,
-        outDeadlines: MutableMap<String, CourseDeadline>
+        outDeadlines: MutableMap<String, CourseDeadline>,
+        outAssignments: MutableList<Pair<CourseInfo, CourseActivityLink>>
     ) {
         val courseUrl = course.url.ifBlank { "$BASE_URL/course/view.php?id=${course.id}" }
         val (_, html) = executeGetText(courseUrl)
         val parsed = CoursesParser.parseCoursePage(html, course, BASE_URL)
+        parsed.assignments.forEach { outAssignments.add(course to it) }
 
         for (d in parsed.inlineDeadlines) {
             outDeadlines.putIfAbsent(d.uniqueKey, d)
@@ -327,7 +446,7 @@ class CoursesClient(
             }
 
             runCatching {
-                val pdfBytes = downloadPdfIfAllowed(url)
+                val pdfBytes = downloadPdfIfAllowed(title, url)
                 if (pdfBytes != null) {
                     val text = pdfExtractor.extractText(pdfBytes)
                     val extracted = CourseDeadlineExtractor.extractDeadlines(
@@ -352,26 +471,7 @@ class CoursesClient(
         }
     }
 
-    private fun shouldScanResource(title: String, url: String): Boolean {
-        val combined = "$title $url".lowercase()
-        val nonPdfExt = listOf(".mp4", ".mkv", ".avi", ".zip", ".rar", ".pptx", ".ppt", ".docx", ".xlsx", ".m", ".py", ".slx")
-        if (nonPdfExt.any { combined.contains(it) }) return false
-
-        val explicitAssignment = listOf(
-            "hw", "homework", "assignment", "quiz", "midterm", "exam", "syllabus",
-            "تمرین", "تمرين", "تکلیف", "تكليف", "کوییز", "کویز", "آزمون", "امتحان",
-            "اطلاعات درس", "طرح درس", "گزارش", "پروژه"
-        ).any { combined.contains(it) }
-        if (explicitAssignment) return true
-
-        val isLectureOrSolution = Regex("""\b(lec\d*|lecture\d*|slide\d*|slides|sol\d*|solution\d*|ch\d+|chapter\d*)\b""")
-            .containsMatchIn(combined) ||
-            listOf("جزوه", "اسلاید", "لکچر", "درسنامه", "کتاب", "حل تمرین", "پاسخنامه", "پاسخ تمرین", "ویدئو", "فیلم")
-                .any { combined.contains(it) }
-        return !isLectureOrSolution
-    }
-
-    private fun downloadPdfIfAllowed(url: String): ByteArray? {
+    private fun downloadPdfIfAllowed(title: String, url: String): ByteArray? {
         val req = Request.Builder()
             .url(url)
             .get()
@@ -381,9 +481,14 @@ class CoursesClient(
         return httpClient.newCall(req).execute().use { resp ->
             if (!resp.isSuccessful) return null
             val contentType = resp.header("Content-Type").orEmpty().lowercase()
+            val contentDisposition = resp.header("Content-Disposition").orEmpty()
             val finalUrl = resp.request.url.toString().lowercase()
-            val isPdf = contentType.contains("application/pdf") || finalUrl.contains(".pdf")
+            val isPdf = contentType.contains("application/pdf") ||
+                finalUrl.contains(".pdf") ||
+                contentDisposition.contains(".pdf", ignoreCase = true)
             if (!isPdf) return null
+
+            if (!shouldScanResource(title, "$finalUrl $contentDisposition")) return null
 
             val contentLength = resp.header("Content-Length")?.toLongOrNull() ?: -1L
             if (contentLength > MAX_PDF_BYTES) return null
@@ -420,5 +525,39 @@ class CoursesClient(
         private const val MAX_PDF_BYTES = 4 * 1024 * 1024 // 4 MB safety cap per PDF
         private const val USER_AGENT =
             "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Mobile Safari/537.36"
+
+        private val NON_PDF_EXTENSIONS = listOf(
+            ".mp4", ".mkv", ".avi", ".zip", ".rar", ".pptx", ".ppt", ".docx", ".xlsx", ".m", ".py", ".slx"
+        )
+        private val SOLUTION_TOKEN_REGEX = Regex(
+            """(?:^|[^a-z0-9])(sol\d*|solutions?\d*|ans\d*|answer\d*|key)(?:$|[^a-z0-9])"""
+        )
+        private val ASSIGNMENT_TOKEN_REGEX = Regex(
+            """(?:^|[^a-z0-9])(hw\d*|homework\d*|assignment\d*|assgn\d*|quiz\d*|project\d*|proj\d*|lab\d*)(?:$|[^a-z0-9])"""
+        )
+        private val LECTURE_TOKEN_REGEX = Regex(
+            """(?:^|[^a-z0-9])(lec\d*|lecture\d*|lectures|slides?\d*|ch\d*|chapter\d*|note\d*|notes\d*|handout\d*|syllabus|book\d*|textbook|sheet\d*|session\d*)(?:$|[^a-z0-9])"""
+        )
+
+        fun shouldScanResource(title: String, url: String): Boolean {
+            val combined = CourseDeadlineExtractor.normalizePersian("$title $url").lowercase()
+            if (NON_PDF_EXTENSIONS.any { combined.contains(it) }) return false
+
+            val isSolution = SOLUTION_TOKEN_REGEX.containsMatchIn(combined) ||
+                listOf("حل تمرین", "پاسخنامه", "پاسخ تمرین").any { combined.contains(it) }
+            if (isSolution) return false
+
+            val explicitAssignment = ASSIGNMENT_TOKEN_REGEX.containsMatchIn(combined) ||
+                listOf("تمرین", "تکلیف", "کوییز", "کویز", "گزارش کار", "گزارش", "پروژه")
+                    .any { combined.contains(it) }
+            if (explicitAssignment) return true
+
+            val isLectureOrSyllabus = LECTURE_TOKEN_REGEX.containsMatchIn(combined) ||
+                listOf(
+                    "جزوه", "اسلاید", "لکچر", "درسنامه", "کتاب",
+                    "فصل", "جلسه", "اطلاعات درس", "طرح درس", "ویدئو", "فیلم"
+                ).any { combined.contains(it) }
+            return !isLectureOrSyllabus
+        }
     }
 }

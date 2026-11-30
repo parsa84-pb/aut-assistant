@@ -50,9 +50,13 @@ class MainActivity : ComponentActivity() {
             val darkTheme = when (state.themeMode) {
                 AppThemeMode.SYSTEM -> isSystemInDarkTheme()
                 AppThemeMode.LIGHT -> false
-                AppThemeMode.DARK -> true
+                AppThemeMode.DARK, AppThemeMode.AMOLED -> true
             }
-            AutFoodTheme(darkTheme = darkTheme, palette = state.themePalette) {
+            AutFoodTheme(
+                darkTheme = darkTheme,
+                palette = state.themePalette,
+                amoledBlack = state.themeMode == AppThemeMode.AMOLED
+            ) {
                 CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
                     AutFoodAppRoot(
                         controller = viewModel.controller,

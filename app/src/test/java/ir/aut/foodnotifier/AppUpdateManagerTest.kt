@@ -99,5 +99,8 @@ class AppUpdateManagerTest {
         assertTrue(rel.linuxDownloadUrl.contains("linux-x64"))
         assertTrue(rel.macDownloadUrl.endsWith(".dmg"))
         assertFalse(AppUpdateManager.isAllowedGitHubUrl("https://evil.example.com/payload.exe"))
+        assertTrue(AppUpdateManager.isAllowedExternalUrl("https://food.aut.ac.ir"))
+        assertTrue(AppUpdateManager.isAllowedExternalUrl("https://food.aut.ac.ir/Reserves"))
+        assertFalse(AppUpdateManager.isAllowedExternalUrl("https://food.aut.ac.ir.evil.com"))
     }
 }

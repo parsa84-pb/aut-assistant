@@ -3,11 +3,12 @@ package ir.aut.foodnotifier.data.model
 enum class AppThemeMode(val labelFa: String) {
     SYSTEM("بر اساس سیستم"),
     LIGHT("روشن"),
-    DARK("تیره")
+    DARK("تیره"),
+    AMOLED("مشکی AMOLED")
 }
 
 enum class AppThemePalette(val labelFa: String, val previewColorHex: Long) {
-    EMERALD("سبز امیرکبیر", 0xFF0F6B57),
+    EMERALD("سبز", 0xFF0F6B57),
     BLUE("آبی کلاسیک", 0xFF1565C0),
     INDIGO("نیلی دانشگاهی", 0xFF3949AB),
     CYAN("فیروزه‌ای اقیانوس", 0xFF00838F),
@@ -18,7 +19,8 @@ enum class AppThemePalette(val labelFa: String, val previewColorHex: Long) {
     AMBER("نارنجی طلایی", 0xFFC75B00),
     OLIVE("زیتونی جنگلی", 0xFF558B2F),
     GOLD("طلایی کهربایی", 0xFF9E7700),
-    SLATE("نوک‌مدادی مدرن", 0xFF455A64)
+    SLATE("نوک‌مدادی مدرن", 0xFF455A64),
+    MONOCHROME("سیاه و سفید", 0xFF141414)
 }
 
 enum class Gender(val labelFa: String) {

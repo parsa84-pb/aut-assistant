@@ -252,6 +252,27 @@ private fun lightSchemeFor(palette: AppThemePalette): ColorScheme = when (palett
         error = Color(0xFFBA1A1A),
         onError = Color.White
     )
+    AppThemePalette.MONOCHROME -> lightColorScheme(
+        primary = Color(0xFF141414),
+        onPrimary = Color.White,
+        primaryContainer = Color(0xFFE4E4E7),
+        onPrimaryContainer = Color(0xFF09090B),
+        secondary = Color(0xFF3F3F46),
+        onSecondary = Color.White,
+        secondaryContainer = Color(0xFFECECEE),
+        onSecondaryContainer = Color(0xFF18181B),
+        tertiary = Color(0xFF52525B),
+        onTertiary = Color.White,
+        background = Color(0xFFFAFAFA),
+        onBackground = Color(0xFF111111),
+        surface = Color.White,
+        onSurface = Color(0xFF111111),
+        surfaceVariant = Color(0xFFEDEDEF),
+        onSurfaceVariant = Color(0xFF3F3F46),
+        outlineVariant = Color(0xFFD4D4D8),
+        error = Color(0xFFBA1A1A),
+        onError = Color.White
+    )
 }
 
 private fun darkSchemeFor(palette: AppThemePalette): ColorScheme = when (palette) {
@@ -495,15 +516,55 @@ private fun darkSchemeFor(palette: AppThemePalette): ColorScheme = when (palette
         error = Color(0xFFFFB4AB),
         onError = Color(0xFF690005)
     )
+    AppThemePalette.MONOCHROME -> darkColorScheme(
+        primary = Color(0xFFF4F4F5),
+        onPrimary = Color(0xFF09090B),
+        primaryContainer = Color(0xFF27272A),
+        onPrimaryContainer = Color(0xFFFFFFFF),
+        secondary = Color(0xFFD4D4D8),
+        onSecondary = Color(0xFF18181B),
+        secondaryContainer = Color(0xFF232326),
+        onSecondaryContainer = Color(0xFFE4E4E7),
+        tertiary = Color(0xFFA1A1AA),
+        onTertiary = Color(0xFF111111),
+        background = Color(0xFF0C0C0E),
+        onBackground = Color(0xFFF4F4F5),
+        surface = Color(0xFF141416),
+        onSurface = Color(0xFFF4F4F5),
+        surfaceVariant = Color(0xFF222226),
+        onSurfaceVariant = Color(0xFFC4C4CA),
+        outlineVariant = Color(0xFF34343A),
+        error = Color(0xFFFFB4AB),
+        onError = Color(0xFF690005)
+    )
 }
 
 @Composable
 fun AutFoodTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
     palette: AppThemePalette = AppThemePalette.EMERALD,
+    amoledBlack: Boolean = false,
     fontFamily: FontFamily = FontFamily.Default,
     content: @Composable () -> Unit
 ) {
+    val baseScheme = if (darkTheme) darkSchemeFor(palette) else lightSchemeFor(palette)
+    val finalScheme = if (darkTheme && amoledBlack) {
+        baseScheme.copy(
+            background = Color(0xFF000000),
+            onBackground = Color(0xFFF5F5F5),
+            surface = Color(0xFF070708),
+            onSurface = Color(0xFFF5F5F5),
+            surfaceContainerLowest = Color(0xFF000000),
+            surfaceContainerLow = Color(0xFF08080A),
+            surfaceContainer = Color(0xFF0D0D10),
+            surfaceContainerHigh = Color(0xFF131317),
+            surfaceContainerHighest = Color(0xFF1A1A1F),
+            surfaceVariant = Color(0xFF161619),
+            outlineVariant = Color(0xFF2A2A30)
+        )
+    } else {
+        baseScheme
+    }
     val base = Typography()
     val customTypography = if (fontFamily == FontFamily.Default) {
         base
@@ -528,7 +589,7 @@ fun AutFoodTheme(
     }
 
     MaterialTheme(
-        colorScheme = if (darkTheme) darkSchemeFor(palette) else lightSchemeFor(palette),
+        colorScheme = finalScheme,
         typography = customTypography,
         content = content
     )

@@ -249,8 +249,9 @@ fun main() {
         val darkTheme = when (state.themeMode) {
             AppThemeMode.SYSTEM -> isSystemInDarkTheme()
             AppThemeMode.LIGHT -> false
-            AppThemeMode.DARK -> true
+            AppThemeMode.DARK, AppThemeMode.AMOLED -> true
         }
+        val amoledBlack = state.themeMode == AppThemeMode.AMOLED
 
         Window(
             visible = isWindowVisible,
@@ -277,6 +278,7 @@ fun main() {
             AutFoodTheme(
                 darkTheme = darkTheme,
                 palette = state.themePalette,
+                amoledBlack = amoledBlack,
                 fontFamily = persianFontFamily
             ) {
                 CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
@@ -338,6 +340,7 @@ fun main() {
                 AutFoodTheme(
                     darkTheme = darkTheme,
                     palette = state.themePalette,
+                    amoledBlack = amoledBlack,
                     fontFamily = persianFontFamily
                 ) {
                     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {

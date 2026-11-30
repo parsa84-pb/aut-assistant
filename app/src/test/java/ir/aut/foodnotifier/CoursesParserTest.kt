@@ -2,6 +2,7 @@ package ir.aut.foodnotifier
 
 import ir.aut.foodnotifier.data.model.DeadlineSource
 import ir.aut.foodnotifier.data.remote.CourseDeadlineExtractor
+import ir.aut.foodnotifier.data.remote.CoursesClient
 import ir.aut.foodnotifier.data.remote.CoursesParser
 import ir.aut.foodnotifier.util.JalaliDate
 import org.junit.Assert.assertEquals
@@ -198,5 +199,101 @@ class CoursesParserTest {
         val courses = CoursesParser.parseEnrolledCoursesFromDashboard(html, "https://courses.aut.ac.ir")
         assertEquals(1, courses.size)
         assertEquals(1, courses[0].id)
+    }
+
+    @Test
+    fun `ignores lecture PDFs with underscores and syllabus exam dates`() {
+        assertFalse(
+            CoursesClient.shouldScanResource(
+                "lecture1_part1_1405.pdf",
+                "https://courses.aut.ac.ir/mod/resource/view.php?id=9001"
+            )
+        )
+        assertFalse(
+            CoursesClient.shouldScanResource(
+                "فصل اول",
+                "https://courses.aut.ac.ir/pluginfile.php/123/mod_resource/content/1/lecture1_part1_1405.pdf"
+            )
+        )
+        assertTrue(
+            CoursesClient.shouldScanResource(
+                "HW3_Intro_to_Robotics.pdf",
+                "https://courses.aut.ac.ir/mod/resource/view.php?id=1193091"
+            )
+        )
+
+        val ref = JalaliDate(1405, 9, 9)
+        val syllabusSlideText = """
+            نحوه ارزیابی
+            تمرین و کوییز 30%
+            میان ترم سه شنبه 10 آذر 35%
+            پایان ترم 30 دی 35%
+            امتحان هم سوال مفهومی و هم تحلیلی دارد.
+        """.trimIndent()
+        val extracted = CourseDeadlineExtractor.extractDeadlines(
+            rawText = syllabusSlideText,
+            courseId = 114500,
+            courseName = "فیزیک الکترونیک - گروه 01 - شالچیان",
+            itemTitle = "lecture1_part1_1405.pdf",
+            source = DeadlineSource.FILE_PDF,
+            url = "https://courses.aut.ac.ir/pluginfile.php/1/lecture1_part1_1405.pdf",
+            uniquePrefix = "RES_LEC1",
+            referenceJalali = ref
+        )
+        assertTrue(extracted.isEmpty())
+    }
+
+    @Test
+    fun `resolves course name from month calendar attribute and moodle event ajax json`() {
+        val monthHtml = """
+            <table><tbody><tr>
+              <td data-day-timestamp="1796675400">
+                <a data-action="view-day-link" data-year="1405" data-month="9" data-day="16">16</a>
+                <div data-region="day-content"><ul>
+                  <li data-region="event-item" data-course-id="114504">
+                    <a data-action="view-event" data-event-id="88412" href="https://courses.aut.ac.ir/calendar/view.php?view=day&time=1796675400#event_88412">
+                      <span class="eventname">تکلیف شماره 4 is due</span>
+                    </a>
+                  </li>
+                </ul></div>
+              </td>
+            </tr></tbody></table>
+        """.trimIndent()
+
+        val monthEvents = CoursesParser.parseMonthCalendarEvents(
+            html = monthHtml,
+            baseUrl = "https://courses.aut.ac.ir",
+            courseNamesById = mapOf(114504 to "الکترونیک لیزر - گروه 01 - کاتوزیان")
+        )
+        assertEquals(1, monthEvents.size)
+        assertEquals("الکترونیک لیزر - گروه 01 - کاتوزیان", monthEvents[0].courseName)
+        assertEquals(114504, monthEvents[0].courseId)
+
+        val ajaxJson = """
+            [
+              {
+                "error": false,
+                "data": {
+                  "event": {
+                    "id": 88412,
+                    "name": "تکلیف شماره 4 is due",
+                    "timestart": 1796761740,
+                    "course": {
+                      "id": 114504,
+                      "fullname": "الکترونیک لیزر - گروه 01 - کاتوزیان",
+                      "shortname": "4051 - 2325013 - الکترونیک لیزر(01)"
+                    },
+                    "action": {
+                      "url": "https://courses.aut.ac.ir/mod/assign/view.php?id=1192186"
+                    }
+                  }
+                }
+              }
+            ]
+        """.trimIndent()
+        val detail = CoursesParser.parseCalendarEventDetailJson(ajaxJson)!!
+        assertEquals(114504, detail.courseId)
+        assertEquals("الکترونیک لیزر - گروه 01 - کاتوزیان", detail.courseName)
+        assertEquals(1192186, detail.assignCmid)
     }
 }

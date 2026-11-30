@@ -91,7 +91,7 @@ data class MainUiState(
 )
 
 data class UpdateUiState(
-    val currentVersion: String = "3.2.0",
+    val currentVersion: String = "3.2.1",
     val availableRelease: AppReleaseInfo? = null,
     val isChecking: Boolean = false,
     val isDownloadingUpdate: Boolean = false,
@@ -821,6 +821,10 @@ class AutFoodController(
         val url = _updateState.value.availableRelease?.htmlUrl
             ?: "https://github.com/Mahbodbe/aut-assistant/releases/latest"
         platform.openExternalUrl(url)
+    }
+
+    fun openFoodCreditTopUpPage() {
+        platform.openExternalUrl(ir.aut.foodnotifier.data.remote.AutFoodClient.BASE_URL)
     }
 
     fun dismissUpdateDialog() {

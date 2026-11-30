@@ -310,7 +310,7 @@ class DesktopPlatformBridge(
     }
 
     override fun openExternalUrl(url: String) {
-        if (!AppUpdateManager.isAllowedGitHubUrl(url)) return
+        if (!AppUpdateManager.isAllowedExternalUrl(url)) return
         runCatching {
             if (Desktop.isDesktopSupported() && Desktop.getDesktop().isSupported(Desktop.Action.BROWSE)) {
                 Desktop.getDesktop().browse(URI(url))

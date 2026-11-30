@@ -140,6 +140,7 @@ fun AutFoodAppRoot(
                                     onJumpToToday = controller::jumpToToday,
                                     onSetFilterMode = controller::setFilterMode,
                                     onRefresh = controller::refreshMenus,
+                                    onOpenCreditTopUp = controller::openFoodCreditTopUpPage,
                                     onToggleReservation = controller::submitReservation,
                                     onAddManualEvent = controller::addManualEvent,
                                     onDeleteManualEvent = controller::deleteManualEvent

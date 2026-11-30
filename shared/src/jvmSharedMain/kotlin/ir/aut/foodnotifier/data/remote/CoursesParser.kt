@@ -24,6 +24,14 @@ data class ParsedCoursePage(
     val assignments: List<CourseActivityLink>
 )
 
+data class CalendarEventDetail(
+    val courseId: Int,
+    val courseName: String,
+    val actionUrl: String,
+    val assignCmid: Int?,
+    val timeStartSec: Long
+)
+
 data class UpcomingCalendarItem(
     val deadline: CourseDeadline,
     val assignCmid: Int?
@@ -133,7 +141,11 @@ object CoursesParser {
         }
     }
 
-    fun parseUpcomingCalendarEvents(html: String, baseUrl: String): List<UpcomingCalendarItem> {
+    fun parseUpcomingCalendarEvents(
+        html: String,
+        baseUrl: String,
+        courseNamesById: Map<Int, String> = emptyMap()
+    ): List<UpcomingCalendarItem> {
         val doc = Jsoup.parse(html, baseUrl)
         val result = mutableListOf<UpcomingCalendarItem>()
 
@@ -151,8 +163,16 @@ object CoursesParser {
             val jalaliDate = JalaliCalendar.toJalali(zdt.toLocalDate()).formatSlashAscii()
             val timeText = String.format("%02d:%02d", zdt.hour, zdt.minute)
 
-            val courseName = eventEl.selectFirst(".description.card-body a[href*='/course/view.php?id=']")
-                ?.text()?.trim().orEmpty().ifBlank { "درس نامشخص" }
+            val courseLinkEl = eventEl.selectFirst(".description.card-body a[href*='/course/view.php?id=']")
+                ?: eventEl.selectFirst("a[href*='/course/view.php?id=']")
+            val resolvedCourseId = if (courseId > 0) {
+                courseId
+            } else {
+                courseLinkEl?.attr("href")?.let { COURSE_ID_REGEX.find(it)?.groupValues?.getOrNull(1)?.toIntOrNull() } ?: 0
+            }
+            val courseName = courseLinkEl?.text()?.trim().orEmpty()
+                .ifBlank { courseNamesById[resolvedCourseId].orEmpty() }
+                .ifBlank { "درس نامشخص" }
 
             val actionLink = eventEl.selectFirst(".card-footer a.card-link")
                 ?.let { it.absUrl("href").ifBlank { it.attr("href") } }
@@ -164,14 +184,14 @@ object CoursesParser {
                 actionLink
             }
 
-            val key = if (eventId.isNotBlank()) "CAL_$eventId" else "CAL_${courseId}_${timestampSec}_$title"
+            val key = if (eventId.isNotBlank()) "CAL_$eventId" else "CAL_${resolvedCourseId}_${timestampSec}_$title"
             val snippet = dateSpan.text().trim()
 
             result.add(
                 UpcomingCalendarItem(
                     deadline = CourseDeadline(
                         uniqueKey = key,
-                        courseId = courseId,
+                        courseId = resolvedCourseId,
                         courseName = courseName,
                         title = title,
                         jalaliDate = jalaliDate,
@@ -221,14 +241,23 @@ object CoursesParser {
                     ?: link.attr("title").trim()
                 if (title.isBlank()) continue
 
+                val courseLinkEl = li.selectFirst("a[href*='/course/view.php?id=']")
+                val courseId = li.attr("data-course-id").trim().toIntOrNull()
+                    ?: link.attr("data-course-id").trim().toIntOrNull()
+                    ?: courseLinkEl?.attr("href")?.let { COURSE_ID_REGEX.find(it)?.groupValues?.getOrNull(1)?.toIntOrNull() }
+                    ?: 0
+                val courseName = courseLinkEl?.text()?.trim().orEmpty()
+                    .ifBlank { courseNamesById[courseId].orEmpty() }
+                    .ifBlank { "تقویم کورسز" }
+
                 val href = link.absUrl("href").ifBlank { link.attr("href") }
                 val key = if (eventId.isNotBlank()) "CAL_$eventId" else "CAL_M_${resolvedDate}_$title"
 
                 result.add(
                     CourseDeadline(
                         uniqueKey = key,
-                        courseId = 0,
-                        courseName = courseNamesById.values.firstOrNull().takeIf { false } ?: "تقویم کورسز",
+                        courseId = courseId,
+                        courseName = courseName,
                         title = title,
                         jalaliDate = resolvedDate,
                         timeText = "",
@@ -241,6 +270,34 @@ object CoursesParser {
             }
         }
         return result
+    }
+
+    fun parseCalendarEventDetailJson(jsonText: String): CalendarEventDetail? {
+        val trimmed = jsonText.trim()
+        if (!trimmed.startsWith("[")) return null
+        val root = runCatching { JSONArray(trimmed) }.getOrNull() ?: return null
+        if (root.length() == 0) return null
+        val first = root.optJSONObject(0) ?: return null
+        if (first.optBoolean("error", false)) return null
+        val eventObj = first.optJSONObject("data")?.optJSONObject("event") ?: return null
+
+        val courseObj = eventObj.optJSONObject("course")
+        val courseId = courseObj?.optInt("id", 0) ?: 0
+        val courseName = courseObj?.optString("fullname")?.trim().orEmpty()
+            .ifBlank { courseObj?.optString("shortname")?.trim().orEmpty() }
+
+        val actionUrl = eventObj.optJSONObject("action")?.optString("url")?.trim().orEmpty()
+            .ifBlank { eventObj.optString("url").trim() }
+        val cmid = ASSIGN_CMID_REGEX.find(actionUrl)?.groupValues?.getOrNull(1)?.toIntOrNull()
+        val timeStart = eventObj.optLong("timestart", 0L)
+
+        return CalendarEventDetail(
+            courseId = courseId,
+            courseName = courseName,
+            actionUrl = actionUrl,
+            assignCmid = cmid,
+            timeStartSec = timeStart
+        )
     }
 
     fun parseAssignmentSubmissionStatus(html: String): Boolean? {

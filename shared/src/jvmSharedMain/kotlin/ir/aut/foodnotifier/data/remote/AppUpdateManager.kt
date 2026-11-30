@@ -151,6 +151,13 @@ object AppUpdateManager {
             url.startsWith("https://release-assets.githubusercontent.com/")
     }
 
+    fun isAllowedExternalUrl(url: String): Boolean {
+        if (isAllowedGitHubUrl(url)) return true
+        val uri = runCatching { java.net.URI(url.trim()) }.getOrNull() ?: return false
+        return uri.scheme.equals("https", ignoreCase = true) &&
+            uri.host.equals("food.aut.ac.ir", ignoreCase = true)
+    }
+
     fun isNewerVersion(remoteVersion: String, currentVersion: String): Boolean {
         val remoteParts = parseVersionParts(remoteVersion)
         val currentParts = parseVersionParts(currentVersion)

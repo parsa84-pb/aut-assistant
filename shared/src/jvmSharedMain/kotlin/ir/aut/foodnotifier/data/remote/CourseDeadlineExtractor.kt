@@ -50,9 +50,15 @@ object CourseDeadlineExtractor {
         "آزمون", "ازمون", "امتحان", "deadline", "due", "submit by", "submission", "quiz", "exam", "midterm"
     )
 
+    private val PDF_SUBMISSION_KEYWORDS = listOf(
+        "موعد", "مهلت", "تحویل", "تحويل", "ارسال", "ددلاین", "ددلاين",
+        "کوییز", "كوييز", "کویز", "كويز", "تکلیف", "تكليف", "تمرین", "تمرين",
+        "deadline", "due", "submit", "submission", "quiz", "assignment", "homework"
+    )
+
     private val HOMEWORK_TITLE_KEYWORDS = listOf(
-        "hw", "homework", "assignment", "quiz", "project", "lab", "report", "syllabus",
-        "تمرین", "تمرين", "تکلیف", "تكليف", "پروژه", "گزارش", "کوییز", "کویز", "اطلاعات درس", "طرح درس"
+        "hw", "homework", "assignment", "quiz", "project", "lab", "report",
+        "تمرین", "تمرين", "تکلیف", "تكليف", "پروژه", "گزارش", "کوییز", "کویز"
     )
 
     private val MONTH_NAMES_ALT = PERSIAN_MONTHS.keys.sortedByDescending { it.length }
@@ -106,9 +112,13 @@ object CourseDeadlineExtractor {
         referenceJalali: JalaliDate = JalaliCalendar.toJalali(LocalDate.now())
     ): List<CourseDeadline> {
         if (rawText.isBlank()) return emptyList()
+        if (source == DeadlineSource.FILE_PDF && !CoursesClient.shouldScanResource(itemTitle, url)) {
+            return emptyList()
+        }
 
+        val normalizedTitle = normalizePersian(itemTitle)
         val titleLooksRelevant = HOMEWORK_TITLE_KEYWORDS.any {
-            itemTitle.contains(it, ignoreCase = true)
+            normalizedTitle.contains(it, ignoreCase = true)
         }
 
         val candidates = linkedMapOf<String, CourseDeadline>()
@@ -200,9 +210,11 @@ object CourseDeadlineExtractor {
             val ctxEnd = minOf(text.length, matchRange.last + 140)
             val context = text.substring(ctxStart, ctxEnd).replace('\n', ' ').trim()
 
-            val hasKeyword = DEADLINE_KEYWORDS.any { context.contains(it, ignoreCase = true) }
+            val keywords = if (source == DeadlineSource.FILE_PDF) PDF_SUBMISSION_KEYWORDS else DEADLINE_KEYWORDS
+            val hasKeyword = keywords.any { context.contains(it, ignoreCase = true) }
             if (requireStrongKeyword && !hasKeyword) return
             if (!hasKeyword && !titleLooksRelevant) return
+            if (source == DeadlineSource.FILE_PDF && !hasKeyword) return
 
             // Ignore dates far in the past (more than ~120 days older than reference)
             val refG = JalaliCalendar.toGregorian(referenceJalali)
