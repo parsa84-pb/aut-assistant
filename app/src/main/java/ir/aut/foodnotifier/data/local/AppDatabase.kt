@@ -342,6 +342,15 @@ interface ManualEventDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertEvent(item: ManualEventEntity): Long
 
+    @Query("UPDATE manual_events SET title = :title, jalaliDate = :jalaliDate, timeText = :timeText, description = :description WHERE id = :id")
+    suspend fun updateEvent(
+        id: Long,
+        title: String,
+        jalaliDate: String,
+        timeText: String,
+        description: String
+    )
+
     @Query("DELETE FROM manual_events WHERE id = :id")
     suspend fun deleteEvent(id: Long)
 
@@ -522,6 +531,22 @@ class AndroidCoursesStorage(
             description = description
         )
     )
+
+    override suspend fun updateManualEvent(
+        id: Long,
+        title: String,
+        jalaliDate: String,
+        timeText: String,
+        description: String
+    ) {
+        manualDao.updateEvent(
+            id = id,
+            title = title,
+            jalaliDate = jalaliDate,
+            timeText = timeText,
+            description = description
+        )
+    }
 
     override suspend fun deleteManualEvent(id: Long) {
         manualDao.deleteEvent(id)

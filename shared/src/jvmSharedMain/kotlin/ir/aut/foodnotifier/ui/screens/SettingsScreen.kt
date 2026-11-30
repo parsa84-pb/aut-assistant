@@ -23,26 +23,44 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.HelpOutline
 import androidx.compose.material.icons.automirrored.filled.Logout
+import androidx.compose.material.icons.filled.AccessTime
+import androidx.compose.material.icons.filled.Keyboard
 import androidx.compose.material.icons.filled.NewReleases
 import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.School
 import androidx.compose.material.icons.filled.SystemUpdate
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TimeInput
+import androidx.compose.material3.TimePicker
+import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import ir.aut.foodnotifier.data.local.PlatformTarget
 import ir.aut.foodnotifier.data.model.AppThemeMode
@@ -52,7 +70,7 @@ import ir.aut.foodnotifier.ui.MainUiState
 import ir.aut.foodnotifier.ui.UpdateUiState
 import ir.aut.foodnotifier.util.JalaliCalendar
 
-@OptIn(ExperimentalLayoutApi::class)
+@OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsScreen(
     state: MainUiState,
@@ -73,6 +91,8 @@ fun SettingsScreen(
     onOpenChangelog: () -> Unit,
     onLogout: () -> Unit
 ) {
+    var showDailyTimePicker by remember { mutableStateOf(false) }
+
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
         val hPad = ((maxWidth - 780.dp) / 2f).coerceAtLeast(14.dp)
         LazyColumn(
@@ -223,23 +243,38 @@ fun SettingsScreen(
                     }
 
                     if (state.dailyNotificationEnabled) {
-                        Spacer(modifier = Modifier.height(8.dp))
-                        Text(
-                            text = "ساعت ارسال نوتیف روزانه:",
-                            style = MaterialTheme.typography.labelMedium
+                        Spacer(modifier = Modifier.height(10.dp))
+                        val currentDailyTimeLabel = JalaliCalendar.toPersianDigits(
+                            String.format("%02d:%02d", state.dailyHour, state.dailyMinute)
                         )
-                        Spacer(modifier = Modifier.height(6.dp))
-                        val hourOptions = listOf(7 to 30, 8 to 0, 9 to 0, 10 to 0)
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            hourOptions.forEach { (h, m) ->
-                                val label = JalaliCalendar.toPersianDigits(String.format("%02d:%02d", h, m))
-                                FilterChip(
-                                    selected = state.dailyHour == h && state.dailyMinute == m,
-                                    onClick = { onSelectDailyHour(h, m) },
-                                    label = { Text(label) }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "ساعت ارسال نوتیف روزانه:",
+                                    style = MaterialTheme.typography.labelMedium
+                                )
+                                Text(
+                                    text = "تنظیم‌شده روی ساعت $currentDailyTimeLabel",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.primary
                                 )
                             }
+                            OutlinedButton(onClick = { showDailyTimePicker = true }) {
+                                Icon(
+                                    Icons.Default.Schedule,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text("انتخاب ساعت ($currentDailyTimeLabel)")
+                            }
                         }
+                        Spacer(modifier = Modifier.height(6.dp))
 
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -469,5 +504,66 @@ fun SettingsScreen(
             }
         }
     }
+    }
+
+    if (showDailyTimePicker) {
+        val timePickerState = rememberTimePickerState(
+            initialHour = state.dailyHour.coerceIn(0, 23),
+            initialMinute = state.dailyMinute.coerceIn(0, 59),
+            is24Hour = true
+        )
+        var useKeyboardInput by remember { mutableStateOf(false) }
+
+        AlertDialog(
+            onDismissRequest = { showDailyTimePicker = false },
+            title = {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "انتخاب ساعت نوتیف روزانه",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold
+                    )
+                    IconButton(onClick = { useKeyboardInput = !useKeyboardInput }) {
+                        Icon(
+                            imageVector = if (useKeyboardInput) Icons.Default.AccessTime else Icons.Default.Keyboard,
+                            contentDescription = if (useKeyboardInput) "نمای ساعتی" else "ورود عددی"
+                        )
+                    }
+                }
+            },
+            text = {
+                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        if (useKeyboardInput) {
+                            TimeInput(state = timePickerState)
+                        } else {
+                            TimePicker(state = timePickerState)
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        onSelectDailyHour(timePickerState.hour, timePickerState.minute)
+                        showDailyTimePicker = false
+                    }
+                ) {
+                    Text("ثبت ساعت")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDailyTimePicker = false }) {
+                    Text("انصراف")
+                }
+            }
+        )
     }
 }

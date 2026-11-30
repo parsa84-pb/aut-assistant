@@ -36,6 +36,7 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Description
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.EventNote
 import androidx.compose.material.icons.filled.FitnessCenter
 import androidx.compose.material.icons.filled.Pool
@@ -158,10 +159,12 @@ fun CalendarScreen(
     onOpenCreditTopUp: () -> Unit,
     onToggleReservation: (FoodItem, Boolean) -> Unit,
     onAddManualEvent: (title: String, jalaliDate: String, timeText: String, description: String) -> Unit,
+    onUpdateManualEvent: (id: Long, title: String, jalaliDate: String, timeText: String, description: String) -> Unit,
     onDeleteManualEvent: (Long) -> Unit
 ) {
     val palette = rememberCalendarPalette()
     var showAddEventDialog by rememberSaveable { mutableStateOf(false) }
+    var editingManualEvent by remember { mutableStateOf<ManualEvent?>(null) }
     var pendingReserveAction by remember { mutableStateOf<Pair<FoodItem, Boolean>?>(null) }
 
     val visibleFoods = remember(state.allFoods, state.excludedFacilityKeys) {
@@ -277,6 +280,7 @@ fun CalendarScreen(
                     ManualEventsDayCard(
                         events = dayManualEvents,
                         palette = palette,
+                        onEditEvent = { editingManualEvent = it },
                         onDeleteEvent = onDeleteManualEvent
                     )
                 }
@@ -481,13 +485,23 @@ fun CalendarScreen(
         )
     }
 
-    if (showAddEventDialog) {
-        AddManualEventDialog(
+    if (showAddEventDialog || editingManualEvent != null) {
+        val currentEdit = editingManualEvent
+        ManualEventDialog(
             initialDate = state.selectedDate,
-            onDismiss = { showAddEventDialog = false },
-            onSave = { title, dateStr, timeText, desc ->
-                onAddManualEvent(title, dateStr, timeText, desc)
+            existingEvent = currentEdit,
+            onDismiss = {
                 showAddEventDialog = false
+                editingManualEvent = null
+            },
+            onSave = { title, dateStr, timeText, desc ->
+                if (currentEdit != null) {
+                    onUpdateManualEvent(currentEdit.id, title, dateStr, timeText, desc)
+                    editingManualEvent = null
+                } else {
+                    onAddManualEvent(title, dateStr, timeText, desc)
+                    showAddEventDialog = false
+                }
             }
         )
     }
@@ -1082,6 +1096,7 @@ private fun UpcomingDeadlinesSummaryCard(
 private fun ManualEventsDayCard(
     events: List<ManualEvent>,
     palette: CalendarCategoryPalette,
+    onEditEvent: (ManualEvent) -> Unit,
     onDeleteEvent: (Long) -> Unit
 ) {
     Card(
@@ -1138,12 +1153,21 @@ private fun ManualEventsDayCard(
                             )
                         }
                     }
-                    IconButton(onClick = { onDeleteEvent(ev.id) }) {
-                        Icon(
-                            imageVector = Icons.Default.Delete,
-                            contentDescription = "حذف رویداد",
-                            tint = MaterialTheme.colorScheme.error
-                        )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        IconButton(onClick = { onEditEvent(ev) }) {
+                            Icon(
+                                imageVector = Icons.Default.Edit,
+                                contentDescription = "ویرایش رویداد",
+                                tint = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                        IconButton(onClick = { onDeleteEvent(ev.id) }) {
+                            Icon(
+                                imageVector = Icons.Default.Delete,
+                                contentDescription = "حذف رویداد",
+                                tint = MaterialTheme.colorScheme.error
+                            )
+                        }
                     }
                 }
             }
@@ -1152,20 +1176,26 @@ private fun ManualEventsDayCard(
 }
 
 @Composable
-private fun AddManualEventDialog(
+private fun ManualEventDialog(
     initialDate: JalaliDate,
+    existingEvent: ManualEvent?,
     onDismiss: () -> Unit,
     onSave: (title: String, jalaliDate: String, timeText: String, description: String) -> Unit
 ) {
-    var title by remember { mutableStateOf("") }
-    var dateText by remember { mutableStateOf(initialDate.formatSlashAscii()) }
-    var timeText by remember { mutableStateOf("") }
-    var description by remember { mutableStateOf("") }
+    val isEditing = existingEvent != null
+    var title by remember(existingEvent) { mutableStateOf(existingEvent?.title.orEmpty()) }
+    var dateText by remember(existingEvent, initialDate) {
+        mutableStateOf(existingEvent?.jalaliDate ?: initialDate.formatSlashAscii())
+    }
+    var timeText by remember(existingEvent) { mutableStateOf(existingEvent?.timeText.orEmpty()) }
+    var description by remember(existingEvent) { mutableStateOf(existingEvent?.description.orEmpty()) }
     val isValidDate = remember(dateText) { JalaliCalendar.parseSlash(dateText) != null }
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("افزودن رویداد دستی به تقویم") },
+        title = {
+            Text(if (isEditing) "ویرایش رویداد شخصی" else "افزودن رویداد دستی به تقویم")
+        },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 OutlinedTextField(
@@ -1204,7 +1234,7 @@ private fun AddManualEventDialog(
                 onClick = { onSave(title, dateText, timeText, description) },
                 enabled = title.isNotBlank() && isValidDate
             ) {
-                Text("ذخیره")
+                Text(if (isEditing) "ثبت تغییرات" else "ذخیره")
             }
         },
         dismissButton = {

@@ -91,7 +91,7 @@ data class MainUiState(
 )
 
 data class UpdateUiState(
-    val currentVersion: String = "3.2.1",
+    val currentVersion: String = "3.2.2",
     val availableRelease: AppReleaseInfo? = null,
     val isChecking: Boolean = false,
     val isDownloadingUpdate: Boolean = false,
@@ -456,23 +456,9 @@ class AutFoodController(
                         platform.showAllCafeteriasPublishedNotification(weekLabel, outcome.totalCafeterias)
                     }
 
-                    val prevOneTap = prefs.pendingOneTapUniqueKeys.toSet()
-                    val (autoReport, oneTapBatch) = runCatching {
-                        repository.evaluateAndExecuteAutoReserve(includeOneTapInCheck = true)
-                    }.getOrElse { null to emptyList() }
-                    if (autoReport != null && (autoReport.reservedItems.isNotEmpty() || autoReport.skippedOrFailed.isNotEmpty())) {
-                        platform.showAutoReserveReportNotification(autoReport)
-                    }
-                    if (oneTapBatch.isNotEmpty() && oneTapBatch.map { it.item.uniqueKey }.toSet() != prevOneTap) {
-                        platform.showOneTapAutoReserveNotification(oneTapBatch)
-                    }
-
                     platform.rescheduleAlarms()
                     val publishedCount = outcome.publishedCafeterias.size
                     val total = outcome.totalCafeterias
-                    val autoSummary = autoReport?.let {
-                        " | رزرو خودکار: ${JalaliCalendar.toPersianDigits(it.reservedItems.size.toString())} مورد"
-                    }.orEmpty()
                     val errText = if (outcome.failedCafeterias.isNotEmpty()) {
                         outcome.failedCafeterias.entries.joinToString("\n") { (caf, msg) ->
                             "• خطا در ${caf.name}: $msg"
@@ -481,7 +467,7 @@ class AutFoodController(
                     ephemeralState.value = ephemeralState.value.copy(
                         isLoading = false,
                         errorMessage = errText,
-                        infoMessage = "بررسی انجام شد: $publishedCount از $total سلف برنامه هفته بعد را منتشر کرده‌اند$autoSummary.",
+                        infoMessage = "بررسی منوی هفته بعد انجام شد: $publishedCount از $total سلف برنامه هفته بعد را منتشر کرده‌اند.",
                         settingsVersion = ephemeralState.value.settingsVersion + 1
                     )
                 },
@@ -489,6 +475,53 @@ class AutFoodController(
                     ephemeralState.value = ephemeralState.value.copy(
                         isLoading = false,
                         errorMessage = err.message ?: "خطا در بررسی منوی هفته بعد."
+                    )
+                }
+            )
+        }
+    }
+
+    fun runAutoReserveNow() {
+        scope.launch {
+            ephemeralState.value = ephemeralState.value.copy(
+                isLoading = true,
+                errorMessage = null,
+                infoMessage = null
+            )
+            runCatching {
+                val prevOneTap = prefs.pendingOneTapUniqueKeys.toSet()
+                val (autoReport, oneTapBatch) = repository.evaluateAndExecuteAutoReserve(includeOneTapInCheck = true)
+                if (autoReport != null && (autoReport.reservedItems.isNotEmpty() || autoReport.skippedOrFailed.isNotEmpty())) {
+                    platform.showAutoReserveReportNotification(autoReport)
+                }
+                if (oneTapBatch.isNotEmpty() && oneTapBatch.map { it.item.uniqueKey }.toSet() != prevOneTap) {
+                    platform.showOneTapAutoReserveNotification(oneTapBatch)
+                }
+                autoReport to oneTapBatch
+            }.fold(
+                onSuccess = { (autoReport, oneTapBatch) ->
+                    val reservedCount = autoReport?.reservedItems?.size ?: 0
+                    val oneTapCount = oneTapBatch.size
+                    val errText = autoReport?.skippedOrFailed?.takeIf { it.isNotEmpty() }?.joinToString("\n")
+                    val infoMsg = when {
+                        reservedCount > 0 ->
+                            "رزرو خودکار اجرا شد: ${JalaliCalendar.toPersianDigits(reservedCount.toString())} مورد با موفقیت رزرو شد."
+                        oneTapCount > 0 ->
+                            "سبد یک‌لمس هوشمند آماده شد: ${JalaliCalendar.toPersianDigits(oneTapCount.toString())} مورد پیشنهادی."
+                        else ->
+                            "طبق قوانین فعال فعلی، مورد جدیدی برای رزرو خودکار وجود نداشت."
+                    }
+                    ephemeralState.value = ephemeralState.value.copy(
+                        isLoading = false,
+                        errorMessage = errText,
+                        infoMessage = infoMsg,
+                        settingsVersion = ephemeralState.value.settingsVersion + 1
+                    )
+                },
+                onFailure = { err ->
+                    ephemeralState.value = ephemeralState.value.copy(
+                        isLoading = false,
+                        errorMessage = err.message ?: "خطا در اجرای رزرو خودکار."
                     )
                 }
             )
@@ -693,6 +726,32 @@ class AutFoodController(
                 displayedYear = parsed.year,
                 displayedMonth = parsed.month,
                 infoMessage = "رویداد «${title.trim()}» به تقویم اضافه شد."
+            )
+        }
+    }
+
+    fun updateManualEvent(
+        id: Long,
+        title: String,
+        jalaliDate: String,
+        timeText: String,
+        description: String
+    ) {
+        if (title.isBlank()) return
+        val parsed = JalaliCalendar.parseSlash(jalaliDate) ?: return
+        scope.launch {
+            coursesRepository.updateManualEvent(
+                id = id,
+                title = title,
+                jalaliDate = parsed.formatSlashAscii(),
+                timeText = timeText,
+                description = description
+            )
+            ephemeralState.value = ephemeralState.value.copy(
+                selectedDate = parsed,
+                displayedYear = parsed.year,
+                displayedMonth = parsed.month,
+                infoMessage = "رویداد «${title.trim()}» ویرایش شد."
             )
         }
     }

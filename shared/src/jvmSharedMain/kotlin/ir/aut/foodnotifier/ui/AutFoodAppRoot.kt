@@ -143,11 +143,13 @@ fun AutFoodAppRoot(
                                     onOpenCreditTopUp = controller::openFoodCreditTopUpPage,
                                     onToggleReservation = controller::submitReservation,
                                     onAddManualEvent = controller::addManualEvent,
+                                    onUpdateManualEvent = controller::updateManualEvent,
                                     onDeleteManualEvent = controller::deleteManualEvent
                                 )
                                 1 -> MenuWatchScreen(
                                     state = state,
                                     onRunWednesdayCheckNow = controller::runWednesdayCheckNow,
+                                    onRunAutoReserveNow = controller::runAutoReserveNow,
                                     onSelectWednesdayInterval = controller::setWednesdayCheckInterval,
                                     onUpdateAutoCheckWindows = controller::updateAutoCheckWindows,
                                     onUpdateFoodAutoConfig = controller::updateFoodAutoConfig,

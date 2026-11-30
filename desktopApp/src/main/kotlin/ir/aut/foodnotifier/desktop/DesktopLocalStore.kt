@@ -174,6 +174,32 @@ class DesktopLocalStore(
         id
     }
 
+    override suspend fun updateManualEvent(
+        id: Long,
+        title: String,
+        jalaliDate: String,
+        timeText: String,
+        description: String
+    ) {
+        synchronized(lock) {
+            manualEventsFlow.value = manualEventsFlow.value.map { ev ->
+                if (ev.id == id) {
+                    ev.copy(
+                        title = title,
+                        jalaliDate = jalaliDate,
+                        timeText = timeText,
+                        description = description
+                    )
+                } else {
+                    ev
+                }
+            }.sortedWith(
+                compareBy<ManualEvent>({ it.jalaliDate }, { it.timeText }, { -it.id })
+            )
+            saveToDisk()
+        }
+    }
+
     override suspend fun deleteManualEvent(id: Long) {
         synchronized(lock) {
             manualEventsFlow.value = manualEventsFlow.value.filterNot { it.id == id }

@@ -95,6 +95,7 @@ import java.util.UUID
 fun MenuWatchScreen(
     state: MainUiState,
     onRunWednesdayCheckNow: () -> Unit,
+    onRunAutoReserveNow: () -> Unit,
     onSelectWednesdayInterval: (Int) -> Unit,
     onUpdateAutoCheckWindows: (List<AutoCheckWindow>) -> Unit,
     onUpdateFoodAutoConfig: (FoodAutoReserveConfig) -> Unit,
@@ -337,14 +338,25 @@ fun MenuWatchScreen(
                                 )
                             }
                             Spacer(modifier = Modifier.height(10.dp))
-                            Button(
-                                onClick = onRunWednesdayCheckNow,
-                                enabled = !state.isLoading,
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                Icon(Icons.Default.Search, contentDescription = null)
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Text("بررسی فوری هفته بعد و اجرای رزرو خودکار")
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Button(
+                                    onClick = onRunWednesdayCheckNow,
+                                    enabled = !state.isLoading,
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Icon(Icons.Default.Search, contentDescription = null)
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Text("بررسی فوری منوی هفته بعد")
+                                }
+                                OutlinedButton(
+                                    onClick = onRunAutoReserveNow,
+                                    enabled = !state.isLoading,
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Icon(Icons.Default.AutoAwesome, contentDescription = null)
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Text("اجرای رزرو خودکار بر اساس قوانین")
+                                }
                             }
                         }
                     }

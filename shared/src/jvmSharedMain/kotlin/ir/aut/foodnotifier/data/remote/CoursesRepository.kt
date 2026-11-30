@@ -30,6 +30,22 @@ class CoursesRepository(
         )
     }
 
+    suspend fun updateManualEvent(
+        id: Long,
+        title: String,
+        jalaliDate: String,
+        timeText: String,
+        description: String
+    ) {
+        storage.updateManualEvent(
+            id = id,
+            title = title.trim(),
+            jalaliDate = JalaliCalendar.toAsciiDigits(jalaliDate.trim()),
+            timeText = JalaliCalendar.toAsciiDigits(timeText.trim()),
+            description = description.trim()
+        )
+    }
+
     suspend fun deleteManualEvent(id: Long) {
         storage.deleteManualEvent(id)
     }

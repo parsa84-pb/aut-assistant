@@ -110,6 +110,13 @@ interface CoursesStorage {
         timeText: String,
         description: String
     ): Long
+    suspend fun updateManualEvent(
+        id: Long,
+        title: String,
+        jalaliDate: String,
+        timeText: String,
+        description: String
+    )
     suspend fun deleteManualEvent(id: Long)
     suspend fun clearAllCoursesData()
 }
